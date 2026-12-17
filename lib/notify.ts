@@ -1,0 +1,45 @@
+import "server-only";
+import webpush from "web-push";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+let configured = false;
+function setup() {
+  if (configured) return true;
+  const pub = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  const priv = process.env.VAPID_PRIVATE_KEY;
+  if (!pub || !priv) return false;
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT || "mailto:admin@example.com", pub, priv);
+  configured = true;
+  return true;
+}
+
+/** Lưu thông báo trong app và gửi thông báo đẩy tới điện thoại / máy tính. */
+export async function notify(
+  userIds: (string | null | undefined)[],
+  n: { title: string; body?: string; taskId?: string | null },
+  exceptUserId?: string
+) {
+  const ids = [...new Set(userIds.filter((x): x is string => !!x && x !== exceptUserId))];
+  if (!ids.length) return;
+  const admin = createAdminClient();
+  await admin.from("notifications").insert(
+    ids.map((user_id) => ({ user_id, task_id: n.taskId ?? null, title: n.title, body: n.body ?? "" }))
+  );
+  if (!setup()) return;
+  const { data: subs } = await admin.from("push_subscriptions").select("*").in("user_id", ids);
+  const payload = JSON.stringify({
+    title: n.title,
+    body: n.body ?? "",
+    url: n.taskId ? `/tasks/${n.taskId}` : "/notifications",
+  });
+  await Promise.all(
+    (subs ?? []).map(async (s) => {
+      try {
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload);
+      } catch (err: unknown) {
+        const code = (err as { statusCode?: number }).statusCode;
+        if (code === 404 || code === 410) await admin.from("push_subscriptions").delete().eq("id", s.id);
+      }
+    })
+  );
+}

@@ -1,0 +1,46 @@
+import Link from "next/link";
+import { fmtShort, initials, isLate } from "@/lib/format";
+import { PRIORITIES, type Task } from "@/lib/types";
+
+export default function TaskCard({
+  t,
+  assignee,
+  project,
+  draggable,
+  onDragStart,
+}: {
+  t: Task;
+  assignee?: string;
+  project?: string;
+  draggable?: boolean;
+  onDragStart?: (e: React.DragEvent) => void;
+}) {
+  const late = isLate(t);
+  return (
+    <Link href={`/tasks/${t.id}`} className="card" draggable={draggable} onDragStart={onDragStart}>
+      <strong>{t.title}</strong>
+      <div className="meta">
+        <span className={`tag pri-${t.priority}`}>{PRIORITIES.find((p) => p.key === t.priority)?.label}</span>
+        {project && <span className="tag">{project}</span>}
+        {t.repeat_monthly && <span className="tag">Hằng tháng</span>}
+      </div>
+      <div className="meta" style={{ marginTop: 6 }}>
+        {assignee ? (
+          <>
+            <span className="avatar" style={{ width: 24, height: 24, fontSize: 10.5 }}>{initials(assignee)}</span>
+            {assignee}
+          </>
+        ) : (
+          <span>Chưa giao</span>
+        )}
+        <span style={{ flex: 1 }} />
+        {t.due_date && <span className={late ? "late" : ""}>{late ? "Trễ · " : ""}{fmtShort(t.due_date)}</span>}
+      </div>
+      {t.status !== "done" && t.progress > 0 && (
+        <div className="prog">
+          <i style={{ width: `${t.progress}%` }} />
+        </div>
+      )}
+    </Link>
+  );
+}

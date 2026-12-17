@@ -1,0 +1,50 @@
+# HACICO – Phần mềm quản lý công việc
+
+Phần mềm quản lý công việc nội bộ cho công ty thiết kế và thi công hệ thống PCCC (khoảng 20 nhân sự).
+Dùng được trên máy tính và điện thoại (cài lên màn hình chính như một app), có thông báo đẩy.
+
+## Tính năng
+
+- **Bảng công việc** 4 cột: Cần làm, Đang làm, Chờ duyệt, Hoàn thành. Kéo thả trên máy tính, bấm nút trên điện thoại.
+- **Giao việc**: công trình, phòng ban, người phụ trách, hạn, ưu tiên, % tiến độ, việc lặp lại hằng tháng (bảo trì định kỳ).
+- **Trao đổi** trong từng việc, **ảnh hiện trường và tài liệu** đính kèm.
+- **Công trình** đi theo quy trình (Khảo sát → … → Nghiệm thu PCCC → Bàn giao → Bảo trì), xem tiến độ và việc trễ.
+- **Nhân sự**: mỗi người đang giữ bao nhiêu việc, bao nhiêu việc trễ.
+- **Tổng quan**: việc đang mở, trễ hạn, sắp đến hạn, chờ duyệt, khối lượng theo phòng ban.
+- **Thông báo** trong app và trên điện thoại khi: được giao việc, có trao đổi mới, việc chuyển trạng thái / chờ duyệt, việc sắp đến hạn hoặc trễ hạn (nhắc mỗi sáng 7h).
+- **Phân quyền**: Quản trị (Giám đốc), Trưởng phòng, Nhân viên. Quản trị tạo tài khoản, sửa phòng ban và các bước quy trình ngay trong app.
+
+## Công nghệ
+
+Next.js 15 (React 19) · Supabase (Postgres, đăng nhập, lưu ảnh, realtime) · Web Push · triển khai trên Vercel.
+
+## Đưa app lên mạng (làm một lần)
+
+### 1. Supabase (cơ sở dữ liệu)
+1. Vào https://supabase.com, đăng nhập bằng GitHub, bấm **New project**. Chọn vùng **Southeast Asia (Singapore)**, đặt mật khẩu cơ sở dữ liệu và lưu lại.
+2. Vào **SQL Editor**, dán toàn bộ nội dung file `supabase/schema.sql`, bấm **Run**.
+3. Vào **Authentication → Sign In / Providers → Email**: tắt **Allow new users to sign up** (chỉ quản trị tạo tài khoản) và tắt **Confirm email**.
+4. Vào **Authentication → Users → Add user**: tạo tài khoản đầu tiên (của Giám đốc). Tài khoản đầu tiên tự động có quyền Quản trị.
+5. Vào **Project Settings → API**: ghi lại *Project URL*, *anon key*, *service_role key*.
+
+### 2. Vercel (chạy app)
+1. Vào https://vercel.com, đăng nhập bằng GitHub, bấm **Add New → Project**, chọn kho `HACICO-MANAGER`.
+2. Ở mục **Environment Variables**, nhập các biến trong file `.env.example`:
+   - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`: lấy ở bước 1.5
+   - `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`: tạo bằng `npx web-push generate-vapid-keys`
+   - `VAPID_SUBJECT`: `mailto:` + email của công ty
+   - `CRON_SECRET`: một chuỗi ngẫu nhiên dài
+3. Bấm **Deploy**. Xong sẽ có địa chỉ dạng `https://hacico-manager.vercel.app`.
+
+### 3. Cài lên điện thoại
+- **Android (Chrome)**: mở địa chỉ app → menu ⋮ → **Thêm vào màn hình chính**.
+- **iPhone (Safari)**: mở địa chỉ app → nút **Chia sẻ** → **Thêm vào MH chính**. (iOS 16.4 trở lên mới nhận được thông báo.)
+- Mở app từ biểu tượng HACICO → bấm chuông → **Bật thông báo trên thiết bị này**.
+
+## Chạy trên máy để phát triển
+
+```bash
+npm install
+cp .env.example .env.local   # điền các khóa
+npm run dev
+```

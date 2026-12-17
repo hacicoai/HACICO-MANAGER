@@ -1,0 +1,333 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { getMe } from "@/lib/data";
+import { notify } from "@/lib/notify";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+import { STATUSES, type Status, type Task } from "@/lib/types";
+
+const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+const orNull = (v: string) => (v ? v : null);
+const statusLabel = (s: string) => STATUSES.find((x) => x.key === s)?.label ?? s;
+
+function addMonth(iso: string | null): string | null {
+  if (!iso) return null;
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m, Math.min(d, 28)));
+  return dt.toISOString().slice(0, 10);
+}
+
+async function requireLead() {
+  const ctx = await getMe();
+  if (ctx.me.role === "staff") throw new Error("Bạn không có quyền thực hiện thao tác này.");
+  return ctx;
+}
+async function requireAdmin() {
+  const ctx = await getMe();
+  if (ctx.me.role !== "admin") throw new Error("Chỉ quản trị mới làm được thao tác này.");
+  return ctx;
+}
+
+// ---------- Đăng nhập ----------
+export async function signIn(_: unknown, f: FormData) {
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithPassword({ email: str(f, "email"), password: str(f, "password") });
+  if (error) return { error: "Sai email hoặc mật khẩu." };
+  redirect("/");
+}
+export async function signOut() {
+  const supabase = await createClient();
+  await supabase.auth.signOut();
+  redirect("/login");
+}
+
+// ---------- Công việc ----------
+function taskFields(f: FormData) {
+  return {
+    title: str(f, "title"),
+    description: str(f, "description"),
+    project_id: orNull(str(f, "project_id")),
+    department_id: orNull(str(f, "department_id")),
+    assignee_id: orNull(str(f, "assignee_id")),
+    due_date: orNull(str(f, "due_date")),
+    priority: str(f, "priority") || "normal",
+    status: (str(f, "status") || "todo") as Status,
+    progress: Math.max(0, Math.min(100, Number(str(f, "progress")) || 0)),
+    repeat_monthly: f.get("repeat_monthly") === "on",
+  };
+}
+
+export async function createTask(f: FormData) {
+  const { supabase, me } = await getMe();
+  const fields = taskFields(f);
+  if (!fields.title) throw new Error("Chưa nhập tên công việc.");
+  const { data, error } = await supabase
+    .from("tasks")
+    .insert({ ...fields, created_by: me.id })
+    .select()
+    .single<Task>();
+  if (error) throw new Error(error.message);
+  await notify([data.assignee_id], { title: `${me.full_name} giao việc cho bạn`, body: data.title, taskId: data.id }, me.id);
+  revalidatePath("/", "layout");
+  redirect(`/tasks/${data.id}`);
+}
+
+async function afterChange(before: Task, after: Task, actor: { id: string; full_name: string }) {
+  if (after.assignee_id && after.assignee_id !== before.assignee_id) {
+    await notify([after.assignee_id], { title: `${actor.full_name} giao việc cho bạn`, body: after.title, taskId: after.id }, actor.id);
+  }
+  if (after.status !== before.status) {
+    const label = statusLabel(after.status);
+    await notify(
+      [after.created_by, after.assignee_id],
+      {
+        title: after.status === "review" ? `Việc chờ duyệt: ${after.title}` : `${actor.full_name} chuyển sang "${label}"`,
+        body: after.title,
+        taskId: after.id,
+      },
+      actor.id
+    );
+    if (after.status === "done" && after.repeat_monthly) {
+      const admin = createAdminClient();
+      await admin.from("tasks").insert({
+        title: after.title,
+        description: after.description,
+        project_id: after.project_id,
+        department_id: after.department_id,
+        assignee_id: after.assignee_id,
+        created_by: after.created_by,
+        priority: after.priority,
+        due_date: addMonth(after.due_date),
+        repeat_monthly: true,
+      });
+    }
+  }
+}
+
+export async function updateTask(id: string, f: FormData) {
+  const { supabase, me } = await getMe();
+  const { data: before } = await supabase.from("tasks").select("*").eq("id", id).single<Task>();
+  if (!before) throw new Error("Không tìm thấy công việc.");
+  const { data: after, error } = await supabase.from("tasks").update(taskFields(f)).eq("id", id).select().single<Task>();
+  if (error || !after) throw new Error("Bạn không có quyền sửa công việc này.");
+  await afterChange(before, after, me);
+  revalidatePath("/", "layout");
+  redirect(`/tasks/${id}`);
+}
+
+export async function setTaskStatus(id: string, status: Status) {
+  const { supabase, me } = await getMe();
+  const { data: before } = await supabase.from("tasks").select("*").eq("id", id).single<Task>();
+  if (!before || before.status === status) return { ok: true };
+  const { data: after, error } = await supabase.from("tasks").update({ status }).eq("id", id).select().single<Task>();
+  if (error || !after) return { ok: false, error: "Bạn không có quyền sửa công việc này." };
+  await afterChange(before, after, me);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function setTaskProgress(id: string, progress: number) {
+  const { supabase } = await getMe();
+  const p = Math.max(0, Math.min(100, Math.round(progress)));
+  const patch: { progress: number; status?: Status } = { progress: p };
+  const { data: t } = await supabase.from("tasks").select("status").eq("id", id).single();
+  if (t?.status === "todo" && p > 0) patch.status = "doing";
+  await supabase.from("tasks").update(patch).eq("id", id);
+  revalidatePath("/", "layout");
+}
+
+export async function deleteTask(id: string) {
+  const { supabase } = await getMe();
+  const { error } = await supabase.from("tasks").delete().eq("id", id);
+  if (error) throw new Error(error.message);
+  revalidatePath("/", "layout");
+  redirect("/");
+}
+
+export async function addComment(taskId: string, f: FormData) {
+  const { supabase, me } = await getMe();
+  const body = str(f, "body");
+  if (!body) return;
+  await supabase.from("task_comments").insert({ task_id: taskId, author_id: me.id, body });
+  const { data: t } = await supabase.from("tasks").select("title, assignee_id, created_by").eq("id", taskId).single();
+  const { data: others } = await supabase.from("task_comments").select("author_id").eq("task_id", taskId);
+  await notify(
+    [t?.assignee_id, t?.created_by, ...(others ?? []).map((o) => o.author_id)],
+    { title: `${me.full_name} bình luận: ${t?.title ?? ""}`, body: body.slice(0, 140), taskId },
+    me.id
+  );
+  revalidatePath(`/tasks/${taskId}`);
+}
+
+export async function addTaskFile(taskId: string, path: string, name: string) {
+  const { supabase, me } = await getMe();
+  await supabase.from("task_files").insert({ task_id: taskId, uploaded_by: me.id, path, name });
+  const { data: t } = await supabase.from("tasks").select("title, assignee_id, created_by").eq("id", taskId).single();
+  await notify([t?.assignee_id, t?.created_by], { title: `${me.full_name} thêm ảnh/tệp: ${t?.title ?? ""}`, body: name, taskId }, me.id);
+  revalidatePath(`/tasks/${taskId}`);
+}
+
+// ---------- Thông báo ----------
+export async function markAllRead() {
+  const { supabase, me } = await getMe();
+  await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("user_id", me.id).is("read_at", null);
+  revalidatePath("/", "layout");
+}
+export async function markRead(id: string) {
+  const { supabase } = await getMe();
+  await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("id", id);
+}
+export async function savePushSubscription(sub: { endpoint: string; keys: { p256dh: string; auth: string } }) {
+  const { me } = await getMe();
+  const admin = createAdminClient();
+  await admin
+    .from("push_subscriptions")
+    .upsert({ user_id: me.id, endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth }, { onConflict: "endpoint" });
+  return { ok: true };
+}
+export async function removePushSubscription(endpoint: string) {
+  const { supabase } = await getMe();
+  await supabase.from("push_subscriptions").delete().eq("endpoint", endpoint);
+}
+export async function sendTestPush() {
+  const { me } = await getMe();
+  await notify([me.id], { title: "Thông báo thử", body: "Điện thoại / máy tính này đã nhận được thông báo." });
+}
+
+// ---------- Công trình ----------
+function projectFields(f: FormData) {
+  return {
+    name: str(f, "name"),
+    client: str(f, "client"),
+    address: str(f, "address"),
+    kind: str(f, "kind") || "construction",
+    stage_id: orNull(str(f, "stage_id")),
+    manager_id: orNull(str(f, "manager_id")),
+    end_date: orNull(str(f, "end_date")),
+  };
+}
+export async function createProject(f: FormData) {
+  const { supabase } = await requireLead();
+  const fields = projectFields(f);
+  if (!fields.name) throw new Error("Chưa nhập tên công trình.");
+  const { error } = await supabase.from("projects").insert(fields);
+  if (error) throw new Error(error.message);
+  revalidatePath("/", "layout");
+  redirect("/projects");
+}
+export async function updateProject(id: string, f: FormData) {
+  const { supabase } = await requireLead();
+  const { error } = await supabase.from("projects").update(projectFields(f)).eq("id", id);
+  if (error) throw new Error(error.message);
+  revalidatePath("/", "layout");
+  redirect("/projects");
+}
+export async function setProjectStage(id: string, stageId: string) {
+  const { supabase, me } = await requireLead();
+  const { data: p } = await supabase.from("projects").update({ stage_id: stageId }).eq("id", id).select("name, manager_id").single();
+  const { data: s } = await supabase.from("stages").select("name").eq("id", stageId).single();
+  if (p) await notify([p.manager_id], { title: `${p.name}: chuyển sang giai đoạn "${s?.name ?? ""}"` }, me.id);
+  revalidatePath("/projects");
+}
+export async function archiveProject(id: string) {
+  const { supabase } = await requireLead();
+  await supabase.from("projects").update({ archived: true }).eq("id", id);
+  revalidatePath("/", "layout");
+  redirect("/projects");
+}
+
+// ---------- Quản trị ----------
+export async function createEmployee(_: unknown, f: FormData) {
+  try {
+    await requireAdmin();
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  const email = str(f, "email").toLowerCase();
+  const password = str(f, "password");
+  const full_name = str(f, "full_name");
+  if (!email || !full_name) return { error: "Cần nhập họ tên và email đăng nhập." };
+  if (password.length < 6) return { error: "Mật khẩu tối thiểu 6 ký tự." };
+  const admin = createAdminClient();
+  const { data, error } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name },
+  });
+  if (error || !data.user) return { error: error?.message.includes("already") ? "Email này đã có tài khoản." : error?.message };
+  await admin
+    .from("profiles")
+    .update({
+      full_name,
+      job_title: str(f, "job_title"),
+      phone: str(f, "phone"),
+      department_id: orNull(str(f, "department_id")),
+      role: str(f, "role") || "staff",
+    })
+    .eq("id", data.user.id);
+  revalidatePath("/admin");
+  return { ok: `Đã tạo tài khoản cho ${full_name}.` };
+}
+
+export async function updateEmployee(id: string, f: FormData) {
+  const { me } = await requireAdmin();
+  const admin = createAdminClient();
+  const role = str(f, "role") || "staff";
+  const active = f.get("active") === "on";
+  if (id === me.id && (role !== "admin" || !active)) throw new Error("Không thể tự bỏ quyền quản trị của chính mình.");
+  await admin
+    .from("profiles")
+    .update({
+      full_name: str(f, "full_name"),
+      job_title: str(f, "job_title"),
+      phone: str(f, "phone"),
+      department_id: orNull(str(f, "department_id")),
+      role,
+      active,
+    })
+    .eq("id", id);
+  const pw = str(f, "new_password");
+  if (pw) {
+    if (pw.length < 6) throw new Error("Mật khẩu tối thiểu 6 ký tự.");
+    await admin.auth.admin.updateUserById(id, { password: pw });
+  }
+  revalidatePath("/", "layout");
+  redirect("/admin");
+}
+
+export async function saveDepartment(f: FormData) {
+  const { supabase } = await requireAdmin();
+  const id = str(f, "id");
+  const name = str(f, "name");
+  if (f.get("delete") === "1" && id) await supabase.from("departments").delete().eq("id", id);
+  else if (id) await supabase.from("departments").update({ name, position: Number(str(f, "position")) || 0 }).eq("id", id);
+  else if (name) await supabase.from("departments").insert({ name, position: Number(str(f, "position")) || 99 });
+  revalidatePath("/", "layout");
+}
+export async function saveStage(f: FormData) {
+  const { supabase } = await requireAdmin();
+  const id = str(f, "id");
+  const name = str(f, "name");
+  if (f.get("delete") === "1" && id) await supabase.from("stages").delete().eq("id", id);
+  else if (id) await supabase.from("stages").update({ name, position: Number(str(f, "position")) || 0 }).eq("id", id);
+  else if (name) await supabase.from("stages").insert({ name, position: Number(str(f, "position")) || 99 });
+  revalidatePath("/", "layout");
+}
+
+// ---------- Tài khoản cá nhân ----------
+export async function updateMyAccount(_: unknown, f: FormData) {
+  const { supabase, me } = await getMe();
+  const admin = createAdminClient();
+  await admin.from("profiles").update({ full_name: str(f, "full_name") || me.full_name, phone: str(f, "phone") }).eq("id", me.id);
+  const pw = str(f, "password");
+  if (pw) {
+    if (pw.length < 6) return { error: "Mật khẩu tối thiểu 6 ký tự." };
+    const { error } = await supabase.auth.updateUser({ password: pw });
+    if (error) return { error: error.message };
+  }
+  revalidatePath("/", "layout");
+  return { ok: "Đã lưu." };
+}

@@ -1,0 +1,21 @@
+import { notFound, redirect } from "next/navigation";
+import { archiveProject, updateProject } from "@/app/actions";
+import ProjectForm from "@/components/ProjectForm";
+import { getLookups, getMe } from "@/lib/data";
+
+export default async function EditProject({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const [{ me }, lk] = await Promise.all([getMe(), getLookups()]);
+  if (me.role === "staff") redirect("/projects");
+  const p = lk.projects.find((x) => x.id === id);
+  if (!p) notFound();
+  return (
+    <>
+      <div className="head"><h1>Sửa công trình</h1></div>
+      <ProjectForm action={updateProject.bind(null, id)} p={p} stages={lk.stages} people={lk.people} submitLabel="Lưu" />
+      <form action={archiveProject.bind(null, id)}>
+        <button className="btn ghost sm">Lưu trữ công trình (ẩn khỏi danh sách)</button>
+      </form>
+    </>
+  );
+}

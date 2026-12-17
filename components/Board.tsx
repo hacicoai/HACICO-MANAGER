@@ -1,0 +1,67 @@
+"use client";
+import { useOptimistic, useTransition } from "react";
+import { setTaskStatus } from "@/app/actions";
+import TaskCard from "@/components/TaskCard";
+import { STATUSES, type Status, type Task } from "@/lib/types";
+
+export default function Board({
+  tasks,
+  people,
+  projects,
+}: {
+  tasks: Task[];
+  people: Record<string, string>;
+  projects: Record<string, string>;
+}) {
+  const [list, move] = useOptimistic(tasks, (cur, m: { id: string; status: Status }) =>
+    cur.map((t) => (t.id === m.id ? { ...t, status: m.status } : t))
+  );
+  const [, start] = useTransition();
+  const drop = (status: Status) => (e: React.DragEvent) => {
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).classList.remove("over");
+    const id = e.dataTransfer.getData("text/task");
+    if (!id) return;
+    start(async () => {
+      move({ id, status });
+      const r = await setTaskStatus(id, status);
+      if (!r.ok) window.alert(r.error);
+    });
+  };
+  return (
+    <div className="board">
+      {STATUSES.map((s) => {
+        const L = list
+          .filter((t) => t.status === s.key)
+          .sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999"));
+        return (
+          <section
+            key={s.key}
+            className="col"
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.currentTarget.classList.add("over");
+            }}
+            onDragLeave={(e) => e.currentTarget.classList.remove("over")}
+            onDrop={drop(s.key)}
+          >
+            <h3>
+              {s.label}
+              <span>{L.length}</span>
+            </h3>
+            {L.map((t) => (
+              <TaskCard
+                key={t.id}
+                t={t}
+                assignee={t.assignee_id ? people[t.assignee_id] : undefined}
+                project={t.project_id ? projects[t.project_id] : undefined}
+                draggable
+                onDragStart={(e) => e.dataTransfer.setData("text/task", t.id)}
+              />
+            ))}
+          </section>
+        );
+      })}
+    </div>
+  );
+}

@@ -1,0 +1,82 @@
+import Link from "next/link";
+import StageBar from "@/components/StageBar";
+import { getLookups, getMe } from "@/lib/data";
+import { fmtDate, isLate } from "@/lib/format";
+import { loadTasks } from "@/lib/tasks";
+import { PROJECT_KINDS, STATUSES, type Task } from "@/lib/types";
+
+function Track({ L }: { L: Task[] }) {
+  const n = L.length || 1;
+  return (
+    <div className="track">
+      {STATUSES.map((s) => (
+        <i key={s.key} title={s.label} style={{ width: `${(L.filter((t) => t.status === s.key).length / n) * 100}%`, background: s.color }} />
+      ))}
+    </div>
+  );
+}
+
+export default async function Projects() {
+  const [{ me }, lk, tasks] = await Promise.all([getMe(), getLookups(), loadTasks({}, { allDone: true })]);
+  const lead = me.role !== "staff";
+  const name = (id: string | null) => lk.people.find((p) => p.id === id)?.full_name;
+  return (
+    <>
+      <div className="head">
+        <h1>Công trình</h1>
+        {lead && <Link href="/projects/new" className="btn lime">+ Thêm công trình</Link>}
+      </div>
+      <div className="legend">
+        {STATUSES.map((s) => <span key={s.key}><i style={{ background: s.color }} />{s.label}</span>)}
+      </div>
+      {lk.projects.map((p) => {
+        const L = tasks.filter((t) => t.project_id === p.id);
+        const open = L.filter((t) => t.status !== "done");
+        const avg = L.length ? Math.round(L.reduce((a, t) => a + (t.status === "done" ? 100 : t.progress), 0) / L.length) : 0;
+        const late = L.filter(isLate).length;
+        return (
+          <section key={p.id} id={p.id} className="panel">
+            <div className="head" style={{ marginBottom: 6 }}>
+              <div>
+                <h2 style={{ marginBottom: 2 }}>{p.name}</h2>
+                <div className="meta">
+                  <span className="tag">{PROJECT_KINDS.find((k) => k.key === p.kind)?.label}</span>
+                  {p.client && <span>{p.client}</span>}
+                  {name(p.manager_id) && <span>· Phụ trách: {name(p.manager_id)}</span>}
+                  {p.end_date && <span>· Dự kiến xong {fmtDate(p.end_date)}</span>}
+                </div>
+              </div>
+              <div style={{ textAlign: "right" }}>
+                <div className="big">{avg}%</div>
+                <div className="meta">{open.length} việc đang mở{late ? <span className="late"> · {late} trễ</span> : null}</div>
+              </div>
+            </div>
+            {p.stage_id && <StageBar projectId={p.id} stageId={p.stage_id} stages={lk.stages} canEdit={lead} />}
+            <Track L={L} />
+            {open.length > 0 && (
+              <table className="stack" style={{ marginTop: 10 }}>
+                <thead><tr><th>Công việc đang mở</th><th>Phụ trách</th><th>Hạn</th><th>Trạng thái</th></tr></thead>
+                <tbody>
+                  {open.slice(0, 12).map((t) => (
+                    <tr key={t.id}>
+                      <td><Link href={`/tasks/${t.id}`}>{t.title}</Link></td>
+                      <td>{name(t.assignee_id) ?? "—"}</td>
+                      <td className={isLate(t) ? "late" : ""}>{fmtDate(t.due_date)}</td>
+                      <td>{STATUSES.find((s) => s.key === t.status)?.label}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <div className="acts" style={{ marginTop: 10 }}>
+              <Link href={`/tasks/new?project=${p.id}`} className="btn ghost sm">+ Giao việc cho công trình này</Link>
+              <Link href={`/?project=${p.id}`} className="btn ghost sm">Xem trên bảng</Link>
+              {lead && <Link href={`/projects/${p.id}`} className="btn ghost sm">Sửa</Link>}
+            </div>
+          </section>
+        );
+      })}
+      {!lk.projects.length && <p className="empty">Chưa có công trình nào.</p>}
+    </>
+  );
+}
