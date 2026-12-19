@@ -15,6 +15,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
   const links = [
     { href: "/", label: "Công việc" },
     { href: "/projects", label: "Công trình" },
+    { href: "/attendance", label: "Chấm công" },
     { href: "/people", label: "Nhân sự" },
     { href: "/dashboard", label: "Tổng quan" },
     ...(me.role === "admin" ? [{ href: "/admin", label: "Quản trị" }] : []),

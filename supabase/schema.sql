@@ -236,5 +236,6 @@ select v.name, v.pos, (select id from public.workflows order by position, create
 ) as v(name, pos)
 where not exists (select 1 from public.stages);
 -- Thêm quy trình khác: xem supabase/migrations/002_nhieu_quy_trinh.sql
+-- Chấm công: xem supabase/migrations/003_cham_cong.sql
 
 grant all on all functions in schema public to anon, authenticated, service_role;
