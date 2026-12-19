@@ -12,7 +12,7 @@ export default async function EditProject({ params }: { params: Promise<{ id: st
   return (
     <>
       <div className="head"><h1>Sửa công trình</h1></div>
-      <ProjectForm action={updateProject.bind(null, id)} p={p} stages={lk.stages} workflows={lk.workflows} people={lk.people} submitLabel="Lưu" />
+      <ProjectForm action={updateProject.bind(null, id)} p={p} stages={lk.stages} workflows={lk.workflows} kinds={lk.kinds} people={lk.people} submitLabel="Lưu" />
       <form action={archiveProject.bind(null, id)}>
         <button className="btn ghost sm">Lưu trữ công trình (ẩn khỏi danh sách)</button>
       </form>

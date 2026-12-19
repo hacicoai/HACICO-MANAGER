@@ -1,12 +1,13 @@
 "use client";
 import { useState } from "react";
-import { PROJECT_KINDS, type Profile, type Project, type Stage, type Workflow } from "@/lib/types";
+import type { Profile, Project, ProjectKind, Stage, Workflow } from "@/lib/types";
 
 export default function ProjectForm({
   action,
   p,
   stages,
   workflows,
+  kinds,
   people,
   submitLabel,
 }: {
@@ -14,6 +15,7 @@ export default function ProjectForm({
   p?: Project;
   stages: Stage[];
   workflows: Workflow[];
+  kinds: ProjectKind[];
   people: Profile[];
   submitLabel: string;
 }) {
@@ -34,8 +36,8 @@ export default function ProjectForm({
       <div className="two">
         <label>
           Loại
-          <select name="kind" defaultValue={p?.kind ?? "construction"}>
-            {PROJECT_KINDS.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
+          <select name="kind" defaultValue={p?.kind ?? kinds[0]?.id}>
+            {kinds.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
           </select>
         </label>
         <label>

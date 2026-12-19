@@ -1,9 +1,10 @@
 import Link from "next/link";
 import StageBar from "@/components/StageBar";
+import TaskToggle from "@/components/TaskToggle";
 import { getLookups, getMe } from "@/lib/data";
-import { fmtDate, isLate } from "@/lib/format";
+import { fmtDate, isLate, stagePct } from "@/lib/format";
 import { loadTasks } from "@/lib/tasks";
-import { PROJECT_KINDS, STATUSES, type Task } from "@/lib/types";
+import { STATUSES, type Task } from "@/lib/types";
 
 function Track({ L }: { L: Task[] }) {
   const n = L.length || 1;
@@ -35,13 +36,15 @@ export default async function Projects() {
         const open = L.filter((t) => t.status !== "done");
         const avg = L.length ? Math.round(L.reduce((a, t) => a + (t.status === "done" ? 100 : t.progress), 0) / L.length) : 0;
         const late = L.filter(isLate).length;
+        const steps = p.workflow_id ? lk.stages.filter((s) => s.workflow_id === p.workflow_id) : [];
+        const pct = steps.length ? stagePct(steps.length, steps.findIndex((s) => s.id === p.stage_id)) : avg;
         return (
           <section key={p.id} id={p.id} className="panel">
             <div className="head" style={{ marginBottom: 6 }}>
               <div>
                 <h2 style={{ marginBottom: 2 }}>{p.name}</h2>
                 <div className="meta">
-                  <span className="tag">{PROJECT_KINDS.find((k) => k.key === p.kind)?.label}</span>
+                  {lk.kinds.find((k) => k.id === p.kind) && <span className="tag">{lk.kinds.find((k) => k.id === p.kind)?.name}</span>}
                   {wfName(p.workflow_id) && <span className="tag">{wfName(p.workflow_id)}</span>}
                   {p.client && <span>{p.client}</span>}
                   {name(p.manager_id) && <span>· Phụ trách: {name(p.manager_id)}</span>}
@@ -49,15 +52,17 @@ export default async function Projects() {
                 </div>
               </div>
               <div style={{ textAlign: "right" }}>
-                <div className="big">{avg}%</div>
+                <div className="big">{pct}%</div>
                 <div className="meta">{open.length} việc đang mở{late ? <span className="late"> · {late} trễ</span> : null}</div>
               </div>
             </div>
-            {p.workflow_id && (
-              <StageBar projectId={p.id} stageId={p.stage_id} stages={lk.stages.filter((s) => s.workflow_id === p.workflow_id)} canEdit={lead} />
+            {steps.length > 0 ? (
+              <StageBar projectId={p.id} stageId={p.stage_id} stages={steps} canEdit={lead} />
+            ) : (
+              <Track L={L} />
             )}
-            <Track L={L} />
             {open.length > 0 && (
+              <TaskToggle projectId={p.id} count={open.length}>
               <table className="stack" style={{ marginTop: 10 }}>
                 <thead><tr><th>Công việc đang mở</th><th>Phụ trách</th><th>Hạn</th><th>Trạng thái</th></tr></thead>
                 <tbody>
@@ -71,6 +76,7 @@ export default async function Projects() {
                   ))}
                 </tbody>
               </table>
+              </TaskToggle>
             )}
             <div className="acts" style={{ marginTop: 10 }}>
               <Link href={`/tasks/new?project=${p.id}`} className="btn ghost sm">+ Giao việc cho công trình này</Link>

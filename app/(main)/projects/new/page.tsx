@@ -9,7 +9,7 @@ export default async function NewProject() {
   return (
     <>
       <div className="head"><h1>Thêm công trình</h1></div>
-      <ProjectForm action={createProject} stages={lk.stages} workflows={lk.workflows} people={lk.people} submitLabel="Tạo công trình" />
+      <ProjectForm action={createProject} stages={lk.stages} workflows={lk.workflows} kinds={lk.kinds} people={lk.people} submitLabel="Tạo công trình" />
     </>
   );
 }
