@@ -66,6 +66,11 @@ export default function TaskForm({
       </div>
       <div className="two">
         <label>
+          Giờ dự kiến (để so với giờ làm thực tế)
+          <input type="number" name="estimate_hours" min={0} step={0.5} inputMode="decimal" placeholder="VD: 8" defaultValue={t.estimate_hours ?? ""} />
+          {t.estimate_hours != null && <input type="hidden" name="had_est" value="1" />}
+        </label>
+        <label>
           Phòng ban
           <select name="department_id" value={dept} onChange={(e) => setDept(e.target.value)}>
             <option value="">(Không)</option>

@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { addComment, deleteTask } from "@/app/actions";
+import { addComment, deleteTask, deleteTimeEntry } from "@/app/actions";
+import TimerButton from "@/components/TimerButton";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { entryHours, fmtHours, sumHours, type TimeEntry } from "@/lib/timelog";
+import { getRunning, hasTimelog } from "@/lib/timelog-data";
 import FileUpload from "@/components/FileUpload";
 import TaskQuick from "@/components/TaskQuick";
 import { getLookups, getMe } from "@/lib/data";
@@ -20,10 +24,17 @@ export default async function TaskPage({
   if (n) await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("id", n).is("read_at", null);
   const { data: t } = await supabase.from("tasks").select("*").eq("id", id).single<Task>();
   if (!t) notFound();
-  const [{ data: comments }, { data: files }] = await Promise.all([
+  // Người xem được việc thì xem được toàn bộ giờ đã bấm cho việc đó
+  const [{ data: comments }, { data: files }, { data: ents }, running, timelog] = await Promise.all([
     supabase.from("task_comments").select("*").eq("task_id", id).order("created_at"),
     supabase.from("task_files").select("*").eq("task_id", id).order("created_at"),
+    createAdminClient().from("time_entries").select("id, user_id, task_id, started_at, ended_at").eq("task_id", id).order("started_at", { ascending: false }).limit(500),
+    getRunning(supabase, me.id),
+    hasTimelog(supabase),
   ]);
+  const entries = (ents ?? []) as TimeEntry[];
+  const logged = sumHours(entries);
+  const est = t.estimate_hours != null ? Number(t.estimate_hours) : null;
   const signed = files?.length
     ? (await supabase.storage.from("task-files").createSignedUrls(files.map((f) => f.path), 3600)).data ?? []
     : [];
@@ -65,6 +76,45 @@ export default async function TaskPage({
               ))}
             </tbody></table>
           </div>
+          {timelog && (
+            <div className="panel">
+              <h2>Bấm giờ</h2>
+              <div className="acts" style={{ justifyContent: "space-between", marginBottom: 10 }}>
+                <div>
+                  Đã làm <b className={est != null && logged > est ? "overh" : ""}>{fmtHours(logged)} giờ</b>
+                  {est != null ? <> / dự kiến {fmtHours(est)} giờ{logged > est ? ` (vượt ${fmtHours(logged - est)} giờ)` : ""}</> : <span className="meta"> · chưa đặt giờ dự kiến</span>}
+                </div>
+                {t.status !== "done" && <TimerButton taskId={id} running={running} />}
+              </div>
+              {est != null && est > 0 && (
+                <div className="hbar" style={{ marginBottom: 10 }}><i className={logged > est ? "overh" : ""} style={{ width: `${Math.min(100, (logged / est) * 100)}%` }} /></div>
+              )}
+              {entries.length > 0 ? (
+                <table className="stack">
+                  <thead><tr><th>Người làm</th><th>Bắt đầu</th><th>Kết thúc</th><th>Số giờ</th>{me.role === "admin" && <th></th>}</tr></thead>
+                  <tbody>
+                    {entries.slice(0, 50).map((e) => (
+                      <tr key={e.id}>
+                        <td data-l="Người làm">{name(e.user_id)}</td>
+                        <td data-l="Bắt đầu">{fmtDateTime(e.started_at)}</td>
+                        <td data-l="Kết thúc">{e.ended_at ? fmtDateTime(e.ended_at) : <b>đang chạy</b>}</td>
+                        <td data-l="Số giờ">{fmtHours(entryHours(e))}</td>
+                        {me.role === "admin" && (
+                          <td data-l="">
+                            <form action={deleteTimeEntry.bind(null, e.id)}>
+                              <button className="btn ghost sm" title="Xóa lần bấm giờ sai">Xóa</button>
+                            </form>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="meta">Chưa ai bấm giờ cho việc này. Mỗi lần bấm Bắt đầu và Dừng sẽ tự ghi lại, không cần nhập tay số giờ.</p>
+              )}
+            </div>
+          )}
           <div className="panel">
             <h2>Ảnh và tài liệu</h2>
             {files && files.length > 0 && (
