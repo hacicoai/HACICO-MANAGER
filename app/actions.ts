@@ -11,6 +11,10 @@ import { STATUSES, type Status, type Task } from "@/lib/types";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const orNull = (v: string) => (v ? v : null);
+const hoursOrNull = (v: string) => {
+  const n = Number(v.replace(",", "."));
+  return v && Number.isFinite(n) && n > 0 ? Math.min(99999, Math.round(n * 100) / 100) : null;
+};
 const statusLabel = (s: string) => STATUSES.find((x) => x.key === s)?.label ?? s;
 
 function addMonth(iso: string | null): string | null {
@@ -59,6 +63,8 @@ function taskFields(f: FormData) {
     repeat_monthly: f.get("repeat_monthly") === "on",
     // chỉ gửi khi có nhập, để vẫn lưu được nếu chưa chạy SQL 006
     ...(str(f, "start_date") || f.get("had_start") ? { start_date: orNull(str(f, "start_date")) } : {}),
+    // giờ dự kiến: chỉ gửi khi có nhập (cần SQL 007)
+    ...(str(f, "estimate_hours") || f.get("had_est") ? { estimate_hours: hoursOrNull(str(f, "estimate_hours")) } : {}),
   };
 }
 
@@ -409,7 +415,9 @@ export async function checkOut(pos: Pos): Promise<{ ok: boolean; error?: string 
     .update({ check_out: new Date().toISOString(), out_lat: p?.lat ?? null, out_lng: p?.lng ?? null, out_acc: p?.acc ?? null })
     .eq("id", cur.id);
   if (error) return { ok: false, error: error.message };
-  revalidatePath("/attendance", "layout");
+  // Ra ca thì dừng luôn việc đang bấm giờ (bỏ qua nếu chưa chạy SQL 007)
+  await admin.from("time_entries").update({ ended_at: new Date().toISOString() }).eq("user_id", me.id).is("ended_at", null);
+  revalidatePath("/", "layout");
   return { ok: true };
 }
 
@@ -448,4 +456,73 @@ export async function adminSetAttendance(f: FormData) {
     if (error) throw new Error(error.message);
   }
   revalidatePath("/attendance", "layout");
+}
+
+// ---------- Bấm giờ theo công việc ----------
+const NEED_007 = "Chưa bật tính năng bấm giờ: Giám đốc cần chạy SQL 007 trong Supabase.";
+
+export async function startTimer(taskId: string): Promise<{ ok: boolean; error?: string }> {
+  const { supabase, me } = await getMe();
+  // chỉ bấm giờ được cho việc mình xem được
+  const { data: t } = await supabase.from("tasks").select("id, status, assignee_id").eq("id", taskId).maybeSingle();
+  if (!t) return { ok: false, error: "Không tìm thấy công việc." };
+  if (t.status === "done") return { ok: false, error: "Việc này đã hoàn thành, không bấm giờ được nữa." };
+  const admin = createAdminClient();
+  const now = new Date().toISOString();
+  const stop = await admin.from("time_entries").update({ ended_at: now }).eq("user_id", me.id).is("ended_at", null);
+  if (stop.error) return { ok: false, error: NEED_007 };
+  const { error } = await admin.from("time_entries").insert({ user_id: me.id, task_id: taskId, started_at: now });
+  if (error) return { ok: false, error: error.message };
+  if (t.status === "todo" && t.assignee_id === me.id) await admin.from("tasks").update({ status: "doing" }).eq("id", taskId);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function stopTimer(): Promise<{ ok: boolean; error?: string }> {
+  const { me } = await getMe();
+  const admin = createAdminClient();
+  const { error } = await admin.from("time_entries").update({ ended_at: new Date().toISOString() }).eq("user_id", me.id).is("ended_at", null);
+  if (error) return { ok: false, error: NEED_007 };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+// Giám đốc xóa lần bấm giờ sai (VD quên dừng qua đêm)
+export async function deleteTimeEntry(id: string) {
+  await requireAdmin();
+  await createAdminClient().from("time_entries").delete().eq("id", id);
+  revalidatePath("/", "layout");
+}
+
+// ---------- Báo cáo cuối ngày ----------
+export async function saveDailyReport(f: FormData) {
+  const { supabase, me } = await getMe();
+  const summary = str(f, "summary");
+  const note = str(f, "note");
+  if (!summary && !note) throw new Error("Chưa nhập nội dung báo cáo.");
+  const date = todayVN();
+  const admin = createAdminClient();
+  const { data: old } = await supabase.from("daily_reports").select("id").eq("user_id", me.id).eq("report_date", date).maybeSingle();
+  const { error } = await admin
+    .from("daily_reports")
+    .upsert({ user_id: me.id, report_date: date, summary, note, submitted_at: new Date().toISOString() }, { onConflict: "user_id,report_date" });
+  if (error) throw new Error(NEED_007);
+  // Báo cho trưởng phòng cùng phòng (lần gửi đầu tiên trong ngày)
+  if (!old && me.department_id) {
+    const { data: leads } = await admin.from("profiles").select("id").eq("department_id", me.department_id).eq("role", "manager").eq("active", true);
+    await notify((leads ?? []).map((l) => l.id), { title: `${me.full_name} đã gửi báo cáo ngày`, body: summary.slice(0, 140), url: "/time/reports" }, me.id);
+  }
+  revalidatePath("/time", "layout");
+}
+
+export async function addReportComment(reportId: string, f: FormData) {
+  const { me } = await requireLead();
+  const body = str(f, "body");
+  if (!body) return;
+  const admin = createAdminClient();
+  const { data: r } = await admin.from("daily_reports").select("user_id, report_date").eq("id", reportId).single();
+  if (!r) throw new Error("Không tìm thấy báo cáo.");
+  await admin.from("daily_report_comments").insert({ report_id: reportId, author_id: me.id, body });
+  await notify([r.user_id], { title: `${me.full_name} nhận xét báo cáo ngày ${r.report_date.slice(8, 10)}/${r.report_date.slice(5, 7)}`, body: body.slice(0, 140), url: `/time/reports?d=${r.report_date}` }, me.id);
+  revalidatePath("/time", "layout");
 }

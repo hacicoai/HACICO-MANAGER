@@ -41,6 +41,7 @@ export type Task = {
   status: Status;
   progress: number;
   repeat_monthly: boolean;
+  estimate_hours?: number | null;
   completed_at: string | null;
   created_at: string;
   updated_at: string;

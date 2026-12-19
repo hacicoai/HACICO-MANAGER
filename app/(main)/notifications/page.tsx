@@ -21,7 +21,7 @@ export default async function Notifications() {
       <PushToggle />
       <div className="panel" style={{ padding: 0 }}>
         {(data ?? []).map((n) => (
-          <Link key={n.id} href={n.task_id ? `/tasks/${n.task_id}?n=${n.id}` : "#"} className={`notif ${n.read_at ? "" : "unread"}`}>
+          <Link key={n.id} href={n.task_id ? `/tasks/${n.task_id}?n=${n.id}` : /báo cáo ngày/.test(n.title) ? "/time/reports" : "#"} className={`notif ${n.read_at ? "" : "unread"}`}>
             <div>
               <strong>{n.title}</strong>
               {n.body && <div>{n.body}</div>}

@@ -16,7 +16,7 @@ function setup() {
 /** Lưu thông báo trong app và gửi thông báo đẩy tới điện thoại / máy tính. */
 export async function notify(
   userIds: (string | null | undefined)[],
-  n: { title: string; body?: string; taskId?: string | null },
+  n: { title: string; body?: string; taskId?: string | null; url?: string },
   exceptUserId?: string
 ) {
   const ids = [...new Set(userIds.filter((x): x is string => !!x && x !== exceptUserId))];
@@ -30,7 +30,7 @@ export async function notify(
   const payload = JSON.stringify({
     title: n.title,
     body: n.body ?? "",
-    url: n.taskId ? `/tasks/${n.taskId}` : "/notifications",
+    url: n.url ?? (n.taskId ? `/tasks/${n.taskId}` : "/notifications"),
   });
   await Promise.all(
     (subs ?? []).map(async (s) => {
