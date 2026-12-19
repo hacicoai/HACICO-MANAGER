@@ -1,15 +1,16 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { saveDepartment, saveStage, saveWorkflow } from "@/app/actions";
+import { saveDepartment, saveProjectKind, saveStage, saveWorkflow } from "@/app/actions";
 import NewEmployeeForm from "@/components/NewEmployeeForm";
 import { getLookups, getMe } from "@/lib/data";
 import { ROLES } from "@/lib/types";
 
-function ListEditor({ title, items, action, hint, workflowId, addLabel = "Thêm mới…" }: { title: string; items: { id: string; name: string; position: number }[]; action: (f: FormData) => Promise<void>; hint: string; workflowId?: string; addLabel?: string }) {
+function ListEditor({ title, items, action, hint, workflowId, addLabel = "Thêm mới…", id, notice }: { title: string; items: { id: string; name: string; position: number }[]; action: (f: FormData) => Promise<void>; hint: string; workflowId?: string; addLabel?: string; id?: string; notice?: string }) {
   return (
-    <section className="panel">
+    <section className="panel" id={id}>
       <h2>{title}</h2>
       <p className="meta" style={{ marginTop: -6 }}>{hint}</p>
+      {notice && <p className="meta" style={{ color: "var(--red)" }}>{notice}</p>}
       {items.map((it) => (
         <form key={it.id} action={action} className="acts" style={{ marginBottom: 6 }}>
           <input type="hidden" name="id" value={it.id} />
@@ -30,7 +31,7 @@ function ListEditor({ title, items, action, hint, workflowId, addLabel = "Thêm 
   );
 }
 
-export default async function Admin({ searchParams }: { searchParams: Promise<{ qt?: string }> }) {
+export default async function Admin({ searchParams }: { searchParams: Promise<{ qt?: string; loai_dang_dung?: string }> }) {
   const [{ me }, lk, sp] = await Promise.all([getMe(), getLookups(), searchParams]);
   const cur = lk.workflows.find((w) => w.id === sp.qt) ?? lk.workflows[0];
   if (me.role !== "admin") redirect("/");
@@ -61,6 +62,15 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       </section>
       <div className="grid2">
         <ListEditor title="Phòng ban" items={lk.departments} action={saveDepartment} hint="Số bên trái là thứ tự hiển thị." />
+        <ListEditor
+          id="loai-cong-trinh"
+          title="Loại công trình"
+          items={lk.kinds}
+          action={saveProjectKind}
+          addLabel="Tên loại mới…"
+          hint="Chọn khi tạo công trình. Số bên trái là thứ tự; loại đứng đầu là mặc định."
+          notice={sp.loai_dang_dung ? `Không xóa được: đang có ${sp.loai_dang_dung} công trình thuộc loại này. Hãy đổi loại cho các công trình đó trước.` : undefined}
+        />
       </div>
       <div className="grid2" id="quy-trinh">
         <section className="panel">

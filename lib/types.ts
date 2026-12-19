@@ -4,6 +4,7 @@ export type Priority = "high" | "normal" | "low";
 
 export type Department = { id: string; name: string; position: number };
 export type Workflow = { id: string; name: string; position: number };
+export type ProjectKind = { id: string; name: string; position: number };
 export type Stage = { id: string; name: string; position: number; workflow_id: string | null };
 export type Profile = {
   id: string;
@@ -19,7 +20,7 @@ export type Project = {
   name: string;
   client: string;
   address: string;
-  kind: "construction" | "maintenance" | "internal";
+  kind: string;
   workflow_id: string | null;
   stage_id: string | null;
   manager_id: string | null;
@@ -60,8 +61,9 @@ export const ROLES: { key: Role; label: string }[] = [
   { key: "manager", label: "Trưởng phòng" },
   { key: "staff", label: "Nhân viên" },
 ];
-export const PROJECT_KINDS = [
-  { key: "construction", label: "Thiết kế – thi công" },
-  { key: "maintenance", label: "Bảo trì định kỳ" },
-  { key: "internal", label: "Việc nội bộ" },
-] as const;
+// Loại có sẵn, chỉ dùng khi chưa chạy SQL 004 (bảng project_kinds chưa có)
+export const DEFAULT_PROJECT_KINDS: ProjectKind[] = [
+  { id: "construction", name: "Thiết kế – thi công", position: 1 },
+  { id: "maintenance", name: "Bảo trì định kỳ", position: 2 },
+  { id: "internal", name: "Việc nội bộ", position: 3 },
+];

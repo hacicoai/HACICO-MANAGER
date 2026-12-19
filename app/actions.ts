@@ -332,6 +332,22 @@ export async function saveWorkflow(f: FormData) {
   revalidatePath("/", "layout");
 }
 
+export async function saveProjectKind(f: FormData) {
+  const { supabase } = await requireAdmin();
+  const id = str(f, "id");
+  const name = str(f, "name");
+  const position = Number(str(f, "position")) || 0;
+  let error;
+  if (f.get("delete") === "1" && id) {
+    const { count } = await supabase.from("projects").select("id", { count: "exact", head: true }).eq("kind", id);
+    if (count) redirect(`/admin?loai_dang_dung=${count}#loai-cong-trinh`);
+    ({ error } = await supabase.from("project_kinds").delete().eq("id", id));
+  } else if (id) ({ error } = await supabase.from("project_kinds").update({ name, position }).eq("id", id));
+  else if (name) ({ error } = await supabase.from("project_kinds").insert({ name, position: position || 99 }));
+  if (error) throw new Error(error.message);
+  revalidatePath("/", "layout");
+}
+
 // ---------- Tài khoản cá nhân ----------
 export async function updateMyAccount(_: unknown, f: FormData) {
   const { supabase, me } = await getMe();

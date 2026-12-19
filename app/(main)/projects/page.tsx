@@ -1,9 +1,10 @@
 import Link from "next/link";
 import StageBar from "@/components/StageBar";
+import TaskToggle from "@/components/TaskToggle";
 import { getLookups, getMe } from "@/lib/data";
 import { fmtDate, isLate } from "@/lib/format";
 import { loadTasks } from "@/lib/tasks";
-import { PROJECT_KINDS, STATUSES, type Task } from "@/lib/types";
+import { STATUSES, type Task } from "@/lib/types";
 
 function Track({ L }: { L: Task[] }) {
   const n = L.length || 1;
@@ -41,7 +42,7 @@ export default async function Projects() {
               <div>
                 <h2 style={{ marginBottom: 2 }}>{p.name}</h2>
                 <div className="meta">
-                  <span className="tag">{PROJECT_KINDS.find((k) => k.key === p.kind)?.label}</span>
+                  {lk.kinds.find((k) => k.id === p.kind) && <span className="tag">{lk.kinds.find((k) => k.id === p.kind)?.name}</span>}
                   {wfName(p.workflow_id) && <span className="tag">{wfName(p.workflow_id)}</span>}
                   {p.client && <span>{p.client}</span>}
                   {name(p.manager_id) && <span>· Phụ trách: {name(p.manager_id)}</span>}
@@ -58,6 +59,7 @@ export default async function Projects() {
             )}
             <Track L={L} />
             {open.length > 0 && (
+              <TaskToggle projectId={p.id} count={open.length}>
               <table className="stack" style={{ marginTop: 10 }}>
                 <thead><tr><th>Công việc đang mở</th><th>Phụ trách</th><th>Hạn</th><th>Trạng thái</th></tr></thead>
                 <tbody>
@@ -71,6 +73,7 @@ export default async function Projects() {
                   ))}
                 </tbody>
               </table>
+              </TaskToggle>
             )}
             <div className="acts" style={{ marginTop: 10 }}>
               <Link href={`/tasks/new?project=${p.id}`} className="btn ghost sm">+ Giao việc cho công trình này</Link>
