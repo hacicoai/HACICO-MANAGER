@@ -22,6 +22,9 @@ export default async function Projects() {
   const lead = me.role !== "staff";
   const name = (id: string | null) => lk.people.find((p) => p.id === id)?.full_name;
   const wfName = (id: string | null) => lk.workflows.find((w) => w.id === id)?.name;
+  // Nhân viên chỉ thấy công trình mình phụ trách hoặc có việc được giao
+  const mine = new Set(tasks.filter((t) => t.assignee_id === me.id).map((t) => t.project_id));
+  const projects = lead ? lk.projects : lk.projects.filter((p) => p.manager_id === me.id || mine.has(p.id));
   return (
     <>
       <div className="head">
@@ -31,7 +34,7 @@ export default async function Projects() {
       <div className="legend">
         {STATUSES.map((s) => <span key={s.key}><i style={{ background: s.color }} />{s.label}</span>)}
       </div>
-      {lk.projects.map((p) => {
+      {projects.map((p) => {
         const L = tasks.filter((t) => t.project_id === p.id);
         const open = L.filter((t) => t.status !== "done");
         const avg = L.length ? Math.round(L.reduce((a, t) => a + (t.status === "done" ? 100 : t.progress), 0) / L.length) : 0;
@@ -89,7 +92,7 @@ export default async function Projects() {
           </section>
         );
       })}
-      {!lk.projects.length && <p className="empty">Chưa có công trình nào.</p>}
+      {!projects.length && <p className="empty">{lead ? "Chưa có công trình nào." : "Bạn chưa được giao công trình nào."}</p>}
     </>
   );
 }
