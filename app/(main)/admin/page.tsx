@@ -30,8 +30,9 @@ function ListEditor({ title, items, action, hint, workflowId, addLabel = "Thêm 
   );
 }
 
-export default async function Admin() {
-  const [{ me }, lk] = await Promise.all([getMe(), getLookups()]);
+export default async function Admin({ searchParams }: { searchParams: Promise<{ qt?: string }> }) {
+  const [{ me }, lk, sp] = await Promise.all([getMe(), getLookups(), searchParams]);
+  const cur = lk.workflows.find((w) => w.id === sp.qt) ?? lk.workflows[0];
   if (me.role !== "admin") redirect("/");
   const dept = (id: string | null) => lk.departments.find((d) => d.id === id)?.name ?? "—";
   return (
@@ -60,26 +61,48 @@ export default async function Admin() {
       </section>
       <div className="grid2">
         <ListEditor title="Phòng ban" items={lk.departments} action={saveDepartment} hint="Số bên trái là thứ tự hiển thị." />
-        <ListEditor
-          title="Danh sách quy trình"
-          items={lk.workflows}
-          action={saveWorkflow}
-          addLabel="Tên quy trình mới…"
-          hint="Mỗi quy trình có các bước riêng (sửa ở bên dưới). Quy trình đứng đầu là mặc định khi tạo công trình. Xóa quy trình sẽ xóa luôn các bước của nó."
-        />
       </div>
-      <div className="grid2">
-        {lk.workflows.map((w) => (
+      <div className="grid2" id="quy-trinh">
+        <section className="panel">
+          <h2>Danh sách quy trình</h2>
+          <p className="meta" style={{ marginTop: -6 }}>
+            Bấm <b>Các bước</b> để xem và sửa các bước của quy trình đó. Quy trình đứng đầu là mặc định khi tạo công trình. Xóa quy trình sẽ xóa luôn các bước của nó.
+          </p>
+          {lk.workflows.map((w) => {
+            const on = w.id === cur?.id;
+            const n = lk.stages.filter((s) => s.workflow_id === w.id).length;
+            return (
+              <form key={w.id} action={saveWorkflow} className="acts" style={{ marginBottom: 6, padding: 4, borderRadius: 10, background: on ? "var(--lime)" : undefined }}>
+                <input type="hidden" name="id" value={w.id} />
+                <input className="inp" name="position" defaultValue={w.position} style={{ width: 56 }} aria-label="Thứ tự" />
+                <input className="inp" name="name" defaultValue={w.name} style={{ flex: 1, width: "auto", minWidth: 140 }} aria-label="Tên quy trình" />
+                <Link href={`/admin?qt=${w.id}#quy-trinh`} className={on ? "btn sm" : "btn ghost sm"} aria-current={on ? "true" : undefined}>
+                  Các bước ({n})
+                </Link>
+                <button className="btn ghost sm">Lưu</button>
+                <button className="btn ghost sm" name="delete" value="1" style={{ color: "var(--red)" }}>Xóa</button>
+              </form>
+            );
+          })}
+          <form action={saveWorkflow} className="acts" style={{ marginTop: 10 }}>
+            <input className="inp" name="position" placeholder="TT" style={{ width: 56 }} aria-label="Thứ tự" />
+            <input className="inp" name="name" placeholder="Tên quy trình mới…" style={{ flex: 1, width: "auto" }} aria-label="Tên quy trình mới" required />
+            <button className="btn sm">Thêm</button>
+          </form>
+        </section>
+        {cur ? (
           <ListEditor
-            key={w.id}
-            title={`Các bước: ${w.name}`}
-            items={lk.stages.filter((s) => s.workflow_id === w.id)}
+            key={cur.id}
+            title={`Các bước: ${cur.name}`}
+            items={lk.stages.filter((s) => s.workflow_id === cur.id)}
             action={saveStage}
-            workflowId={w.id}
+            workflowId={cur.id}
             addLabel="Thêm bước…"
-            hint="Các giai đoạn công trình đi qua, theo thứ tự."
+            hint="Số bên trái là thứ tự bước. Sửa xong bấm Lưu ở dòng đó."
           />
-        ))}
+        ) : (
+          <section className="panel"><p className="meta">Chưa có quy trình nào. Thêm quy trình ở bên trái.</p></section>
+        )}
       </div>
     </>
   );
