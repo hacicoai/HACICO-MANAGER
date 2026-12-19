@@ -57,6 +57,8 @@ function taskFields(f: FormData) {
     status: (str(f, "status") || "todo") as Status,
     progress: Math.max(0, Math.min(100, Number(str(f, "progress")) || 0)),
     repeat_monthly: f.get("repeat_monthly") === "on",
+    // chỉ gửi khi có nhập, để vẫn lưu được nếu chưa chạy SQL 006
+    ...(str(f, "start_date") || f.get("had_start") ? { start_date: orNull(str(f, "start_date")) } : {}),
   };
 }
 
@@ -101,6 +103,7 @@ async function afterChange(before: Task, after: Task, actor: { id: string; full_
         created_by: after.created_by,
         priority: after.priority,
         due_date: addMonth(after.due_date),
+        ...(after.start_date ? { start_date: addMonth(after.start_date) } : {}),
         repeat_monthly: true,
       });
     }

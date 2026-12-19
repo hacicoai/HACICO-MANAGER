@@ -74,8 +74,15 @@ export default function TaskForm({
             ))}
           </select>
         </label>
+      </div>
+      <div className="two">
         <label>
-          Hạn hoàn thành
+          Ngày bắt đầu
+          <input type="date" name="start_date" defaultValue={t.start_date ?? ""} />
+          {t.start_date && <input type="hidden" name="had_start" value="1" />}
+        </label>
+        <label>
+          Kết thúc (hạn hoàn thành)
           <input type="date" name="due_date" defaultValue={t.due_date ?? ""} />
         </label>
       </div>

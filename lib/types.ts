@@ -35,6 +35,7 @@ export type Task = {
   department_id: string | null;
   assignee_id: string | null;
   created_by: string | null;
+  start_date?: string | null;
   due_date: string | null;
   priority: Priority;
   status: Status;
