@@ -20,6 +20,7 @@ export default async function Projects() {
   const [{ me }, lk, tasks] = await Promise.all([getMe(), getLookups(), loadTasks({}, { allDone: true })]);
   const lead = me.role !== "staff";
   const name = (id: string | null) => lk.people.find((p) => p.id === id)?.full_name;
+  const wfName = (id: string | null) => lk.workflows.find((w) => w.id === id)?.name;
   return (
     <>
       <div className="head">
@@ -41,6 +42,7 @@ export default async function Projects() {
                 <h2 style={{ marginBottom: 2 }}>{p.name}</h2>
                 <div className="meta">
                   <span className="tag">{PROJECT_KINDS.find((k) => k.key === p.kind)?.label}</span>
+                  {wfName(p.workflow_id) && <span className="tag">{wfName(p.workflow_id)}</span>}
                   {p.client && <span>{p.client}</span>}
                   {name(p.manager_id) && <span>· Phụ trách: {name(p.manager_id)}</span>}
                   {p.end_date && <span>· Dự kiến xong {fmtDate(p.end_date)}</span>}
@@ -51,7 +53,9 @@ export default async function Projects() {
                 <div className="meta">{open.length} việc đang mở{late ? <span className="late"> · {late} trễ</span> : null}</div>
               </div>
             </div>
-            {p.stage_id && <StageBar projectId={p.id} stageId={p.stage_id} stages={lk.stages} canEdit={lead} />}
+            {p.workflow_id && (
+              <StageBar projectId={p.id} stageId={p.stage_id} stages={lk.stages.filter((s) => s.workflow_id === p.workflow_id)} canEdit={lead} />
+            )}
             <Track L={L} />
             {open.length > 0 && (
               <table className="stack" style={{ marginTop: 10 }}>

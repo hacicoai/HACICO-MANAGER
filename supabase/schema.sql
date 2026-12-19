@@ -11,10 +11,18 @@ create table if not exists public.departments (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.workflows (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  position int not null default 0,
+  created_at timestamptz not null default now()
+);
+
 create table if not exists public.stages (
   id uuid primary key default gen_random_uuid(),
   name text not null,
-  position int not null default 0
+  position int not null default 0,
+  workflow_id uuid references public.workflows(id) on delete cascade
 );
 
 create table if not exists public.profiles (
@@ -34,6 +42,7 @@ create table if not exists public.projects (
   client text not null default '',
   address text not null default '',
   kind text not null default 'construction' check (kind in ('construction','maintenance','internal')),
+  workflow_id uuid references public.workflows(id) on delete set null,
   stage_id uuid references public.stages(id) on delete set null,
   manager_id uuid references public.profiles(id) on delete set null,
   end_date date,
@@ -99,6 +108,14 @@ create table if not exists public.push_subscriptions (
   created_at timestamptz not null default now()
 );
 
+-- ---------- Quyền truy cập (dự án Supabase mới không tự cấp) ----------
+grant usage on schema public to anon, authenticated, service_role;
+grant all on all tables in schema public to anon, authenticated, service_role;
+grant all on all sequences in schema public to anon, authenticated, service_role;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+
 -- ---------- Hàm tiện ích ----------
 create or replace function public.my_role() returns text
 language sql stable security definer set search_path = public as $$
@@ -143,6 +160,7 @@ create trigger tasks_touch before update on public.tasks
 
 -- ---------- Phân quyền (RLS) ----------
 alter table public.departments enable row level security;
+alter table public.workflows enable row level security;
 alter table public.stages enable row level security;
 alter table public.profiles enable row level security;
 alter table public.projects enable row level security;
@@ -154,6 +172,7 @@ alter table public.push_subscriptions enable row level security;
 
 -- Mọi nhân viên đã đăng nhập đều xem được dữ liệu chung của công ty
 drop policy if exists r on public.departments;    create policy r on public.departments    for select to authenticated using (true);
+drop policy if exists r on public.workflows;      create policy r on public.workflows      for select to authenticated using (true);
 drop policy if exists r on public.stages;         create policy r on public.stages         for select to authenticated using (true);
 drop policy if exists r on public.profiles;       create policy r on public.profiles       for select to authenticated using (true);
 drop policy if exists r on public.projects;       create policy r on public.projects       for select to authenticated using (true);
@@ -163,6 +182,7 @@ drop policy if exists r on public.task_files;     create policy r on public.task
 
 -- Chỉ quản trị sửa phòng ban, quy trình
 drop policy if exists w on public.departments; create policy w on public.departments for all to authenticated using (public.my_role() = 'admin') with check (public.my_role() = 'admin');
+drop policy if exists w on public.workflows;   create policy w on public.workflows   for all to authenticated using (public.my_role() = 'admin') with check (public.my_role() = 'admin');
 drop policy if exists w on public.stages;      create policy w on public.stages      for all to authenticated using (public.my_role() = 'admin') with check (public.my_role() = 'admin');
 -- Hồ sơ: quản trị sửa tất cả (đổi vai trò, phòng ban); mỗi người tự sửa tên, SĐT qua server
 drop policy if exists w on public.profiles;    create policy w on public.profiles    for update to authenticated using (public.my_role() = 'admin') with check (public.my_role() = 'admin');
@@ -205,9 +225,16 @@ insert into public.departments (name, position) values
   ('Phòng Thi công', 4), ('Phòng Vật tư – Kho', 5), ('Phòng Kế toán – Hành chính', 6)
 on conflict (name) do nothing;
 
-insert into public.stages (name, position)
-select v.name, v.pos from (values
+insert into public.workflows (name, position)
+select 'Quy trình thiết kế – thi công', 1
+where not exists (select 1 from public.workflows);
+
+insert into public.stages (name, position, workflow_id)
+select v.name, v.pos, (select id from public.workflows order by position, created_at limit 1) from (values
   ('Khảo sát',1), ('Báo giá – Hợp đồng',2), ('Thiết kế',3), ('Thẩm duyệt PCCC',4), ('Mua vật tư',5),
   ('Thi công',6), ('Chạy thử',7), ('Nghiệm thu PCCC',8), ('Bàn giao – Quyết toán',9), ('Bảo trì',10)
 ) as v(name, pos)
 where not exists (select 1 from public.stages);
+-- Thêm quy trình khác: xem supabase/migrations/002_nhieu_quy_trinh.sql
+
+grant all on all functions in schema public to anon, authenticated, service_role;

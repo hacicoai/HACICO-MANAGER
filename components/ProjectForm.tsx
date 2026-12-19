@@ -1,18 +1,29 @@
-import { PROJECT_KINDS, type Profile, type Project, type Stage } from "@/lib/types";
+"use client";
+import { useState } from "react";
+import { PROJECT_KINDS, type Profile, type Project, type Stage, type Workflow } from "@/lib/types";
 
 export default function ProjectForm({
   action,
   p,
   stages,
+  workflows,
   people,
   submitLabel,
 }: {
   action: (f: FormData) => void | Promise<void>;
   p?: Project;
   stages: Stage[];
+  workflows: Workflow[];
   people: Profile[];
   submitLabel: string;
 }) {
+  const [wf, setWf] = useState(p ? p.workflow_id ?? "" : workflows[0]?.id ?? "");
+  const steps = stages.filter((s) => s.workflow_id === wf);
+  const [stage, setStage] = useState(p?.stage_id ?? steps[0]?.id ?? "");
+  const pickWf = (id: string) => {
+    setWf(id);
+    setStage(stages.find((s) => s.workflow_id === id)?.id ?? "");
+  };
   return (
     <form action={action} className="f panel">
       <label>Tên công trình *<input name="name" defaultValue={p?.name} required /></label>
@@ -28,23 +39,30 @@ export default function ProjectForm({
           </select>
         </label>
         <label>
-          Giai đoạn hiện tại
-          <select name="stage_id" defaultValue={p?.stage_id ?? stages[0]?.id ?? ""}>
+          Quy trình
+          <select name="workflow_id" value={wf} onChange={(e) => pickWf(e.target.value)}>
             <option value="">(Không theo quy trình)</option>
-            {stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            {workflows.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </select>
         </label>
       </div>
       <div className="two">
         <label>
-          Người chịu trách nhiệm chính
-          <select name="manager_id" defaultValue={p?.manager_id ?? ""}>
-            <option value="">(Chưa chọn)</option>
-            {people.filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
+          Giai đoạn hiện tại
+          <select name="stage_id" value={stage} onChange={(e) => setStage(e.target.value)} disabled={!wf}>
+            {!wf && <option value="">—</option>}
+            {steps.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </label>
         <label>Hoàn thành dự kiến<input type="date" name="end_date" defaultValue={p?.end_date ?? ""} /></label>
       </div>
+      <label>
+        Người chịu trách nhiệm chính
+        <select name="manager_id" defaultValue={p?.manager_id ?? ""}>
+          <option value="">(Chưa chọn)</option>
+          {people.filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
+        </select>
+      </label>
       <div className="acts"><button className="btn">{submitLabel}</button></div>
     </form>
   );
