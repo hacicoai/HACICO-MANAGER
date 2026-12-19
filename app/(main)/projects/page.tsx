@@ -22,6 +22,9 @@ export default async function Projects() {
   const lead = me.role !== "staff";
   const name = (id: string | null) => lk.people.find((p) => p.id === id)?.full_name;
   const wfName = (id: string | null) => lk.workflows.find((w) => w.id === id)?.name;
+  // Nhân viên chỉ thấy công trình mình phụ trách hoặc có việc được giao
+  const mine = new Set(tasks.filter((t) => t.assignee_id === me.id).map((t) => t.project_id));
+  const projects = lead ? lk.projects : lk.projects.filter((p) => p.manager_id === me.id || mine.has(p.id));
   return (
     <>
       <div className="head">
@@ -31,7 +34,7 @@ export default async function Projects() {
       <div className="legend">
         {STATUSES.map((s) => <span key={s.key}><i style={{ background: s.color }} />{s.label}</span>)}
       </div>
-      {lk.projects.map((p) => {
+      {projects.map((p) => {
         const L = tasks.filter((t) => t.project_id === p.id);
         const open = L.filter((t) => t.status !== "done");
         const avg = L.length ? Math.round(L.reduce((a, t) => a + (t.status === "done" ? 100 : t.progress), 0) / L.length) : 0;
@@ -61,10 +64,19 @@ export default async function Projects() {
             ) : (
               <Track L={L} />
             )}
-            {open.length > 0 && (
-              <TaskToggle projectId={p.id} count={open.length}>
+            <TaskToggle
+              projectId={p.id}
+              count={open.length}
+              actions={
+                <>
+                  <Link href={`/tasks/new?project=${p.id}`} className="btn ghost sm">+ Giao việc cho công trình này</Link>
+                  <Link href={`/?project=${p.id}`} className="btn ghost sm">Xem trên bảng</Link>
+                  {lead && <Link href={`/projects/${p.id}`} className="btn ghost sm">Sửa</Link>}
+                </>
+              }
+            >
               <table className="stack" style={{ marginTop: 10 }}>
-                <thead><tr><th>Công việc đang mở</th><th>Phụ trách</th><th>Hạn</th><th>Trạng thái</th></tr></thead>
+                <thead><tr><th>Công việc đang mở</th><th>Phụ trách</th><th>Hạn</th><th>Trạng thái</th><th>Hoàn thành</th></tr></thead>
                 <tbody>
                   {open.slice(0, 12).map((t) => (
                     <tr key={t.id}>
@@ -72,21 +84,23 @@ export default async function Projects() {
                       <td>{name(t.assignee_id) ?? "—"}</td>
                       <td className={isLate(t) ? "late" : ""}>{fmtDate(t.due_date)}</td>
                       <td>{STATUSES.find((s) => s.key === t.status)?.label}</td>
+                      <td>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <div className="track" style={{ height: 8, width: 70, flex: "none" }}>
+                            <i style={{ width: `${t.progress ?? 0}%`, background: "#00875a" }} />
+                          </div>
+                          <b>{t.progress ?? 0}%</b>
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              </TaskToggle>
-            )}
-            <div className="acts" style={{ marginTop: 10 }}>
-              <Link href={`/tasks/new?project=${p.id}`} className="btn ghost sm">+ Giao việc cho công trình này</Link>
-              <Link href={`/?project=${p.id}`} className="btn ghost sm">Xem trên bảng</Link>
-              {lead && <Link href={`/projects/${p.id}`} className="btn ghost sm">Sửa</Link>}
-            </div>
+            </TaskToggle>
           </section>
         );
       })}
-      {!lk.projects.length && <p className="empty">Chưa có công trình nào.</p>}
+      {!projects.length && <p className="empty">{lead ? "Chưa có công trình nào." : "Bạn chưa được giao công trình nào."}</p>}
     </>
   );
 }
