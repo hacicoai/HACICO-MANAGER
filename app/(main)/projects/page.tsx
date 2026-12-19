@@ -76,7 +76,7 @@ export default async function Projects() {
               }
             >
               <table className="stack" style={{ marginTop: 10 }}>
-                <thead><tr><th>Công việc đang mở</th><th>Phụ trách</th><th>Hạn</th><th>Trạng thái</th></tr></thead>
+                <thead><tr><th>Công việc đang mở</th><th>Phụ trách</th><th>Hạn</th><th>Trạng thái</th><th>Hoàn thành</th></tr></thead>
                 <tbody>
                   {open.slice(0, 12).map((t) => (
                     <tr key={t.id}>
@@ -84,6 +84,14 @@ export default async function Projects() {
                       <td>{name(t.assignee_id) ?? "—"}</td>
                       <td className={isLate(t) ? "late" : ""}>{fmtDate(t.due_date)}</td>
                       <td>{STATUSES.find((s) => s.key === t.status)?.label}</td>
+                      <td>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <div className="track" style={{ height: 8, width: 70, flex: "none" }}>
+                            <i style={{ width: `${t.progress ?? 0}%`, background: "#00875a" }} />
+                          </div>
+                          <b>{t.progress ?? 0}%</b>
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
