@@ -11,7 +11,7 @@ header.top{background:var(--g);color:#fff;position:sticky;top:0;z-index:20;paddi
 header.top .bar{display:flex;align-items:center;gap:12px;min-height:56px}
 header.top .brand{font:700 20px var(--font-head);text-decoration:none;color:#fff;margin-right:auto}
 header.top nav{display:flex;gap:2px;overflow-x:auto}
-header.top nav a{color:#cfe3dc;text-decoration:none;padding:10px 12px;border-radius:8px;white-space:nowrap;font-weight:600;font-size:14.5px}
+header.top nav a{flex:none;color:#cfe3dc;text-decoration:none;padding:10px 12px;border-radius:8px;white-space:nowrap;font-weight:600;font-size:14.5px}
 header.top nav a.on,header.top nav a:hover{background:#ffffff1f;color:#fff}
 .bell{position:relative;color:#fff;text-decoration:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%}
 .bell:hover{background:#ffffff1f}
@@ -92,3 +92,19 @@ form.f label.check{display:flex;align-items:center;gap:8px;color:var(--ink);font
   table{font-size:13px}
   .stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute)}
 }
+/* Chấm công */
+.clock{display:grid;gap:12px;max-width:420px;margin:0 auto;text-align:center}
+.clock-now{font:700 clamp(40px,10vw,56px)/1 var(--font-head);font-variant-numeric:tabular-nums;color:var(--g2)}
+.clock-times{display:flex;justify-content:center;gap:20px;color:var(--mute)}
+.clock-times b{color:var(--ink);font-size:18px}
+.big-btn{min-height:64px;font-size:20px;border-radius:14px}
+.sheet{overflow-x:auto}
+.sheet table{font-size:13px;min-width:max-content}
+.sheet th,.sheet td{text-align:center;padding:6px 4px;white-space:nowrap}
+.sheet th:first-child,.sheet td:first-child{text-align:left;position:sticky;left:0;background:var(--card);z-index:1;padding-right:10px}
+.sheet .off{background:var(--soft)}
+.c1{color:var(--g2);font-weight:700}.ch{color:var(--amber);font-weight:700}.cx{color:var(--red);font-weight:700}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.daychk{display:flex;gap:6px;flex-wrap:wrap}
+.daychk label{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:14px;color:var(--ink)}
+@media(max-width:700px){.stack td[data-l=""]{padding-inline-start:0}.stack td[data-l=""]::before{display:none}}

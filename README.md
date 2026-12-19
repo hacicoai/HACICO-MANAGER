@@ -10,6 +10,7 @@ Dùng được trên máy tính và điện thoại (cài lên màn hình chính
 - **Trao đổi** trong từng việc, **ảnh hiện trường và tài liệu** đính kèm.
 - **Công trình** đi theo quy trình (Khảo sát → … → Nghiệm thu PCCC → Bàn giao → Bảo trì), xem tiến độ và việc trễ.
 - **Nhân sự**: mỗi người đang giữ bao nhiêu việc, bao nhiêu việc trễ.
+- **Chấm công**: bấm Vào ca / Ra ca trên điện thoại, app ghi giờ máy chủ và vị trí GPS, tự tính công, đi muộn, về sớm; Giám đốc và trưởng phòng xem bảng công tháng, tải file Excel.
 - **Tổng quan**: việc đang mở, trễ hạn, sắp đến hạn, chờ duyệt, khối lượng theo phòng ban.
 - **Thông báo** trong app và trên điện thoại khi: được giao việc, có trao đổi mới, việc chuyển trạng thái / chờ duyệt, việc sắp đến hạn hoặc trễ hạn (nhắc mỗi sáng 7h).
 - **Phân quyền**: Quản trị (Giám đốc), Trưởng phòng, Nhân viên. Quản trị tạo tài khoản, sửa phòng ban và các bước quy trình ngay trong app.
@@ -23,7 +24,8 @@ Next.js 15 (React 19) · Supabase (Postgres, đăng nhập, lưu ảnh, realtime
 ### 1. Supabase (cơ sở dữ liệu)
 1. Vào https://supabase.com, đăng nhập bằng GitHub, bấm **New project**. Chọn vùng **Southeast Asia (Singapore)**, đặt mật khẩu cơ sở dữ liệu và lưu lại.
 2. Vào **SQL Editor**, dán toàn bộ nội dung file `supabase/schema.sql`, bấm **Run**.
-   Sau đó dán tiếp file `supabase/migrations/002_nhieu_quy_trinh.sql`, bấm **Run** (thêm danh sách quy trình).
+   Sau đó dán tiếp file `supabase/migrations/002_nhieu_quy_trinh.sql`, bấm **Run** (thêm danh sách quy trình),
+   rồi file `supabase/migrations/003_cham_cong.sql`, bấm **Run** (thêm chấm công).
 3. Vào **Authentication → Sign In / Providers → Email**: tắt **Allow new users to sign up** (chỉ quản trị tạo tài khoản) và tắt **Confirm email**.
 4. Vào **Authentication → Users → Add user**: tạo tài khoản đầu tiên (của Giám đốc). Tài khoản đầu tiên tự động có quyền Quản trị.
 5. Vào **Project Settings → API**: ghi lại *Project URL*, *anon key*, *service_role key*.

@@ -6,6 +6,7 @@ import { getMe } from "@/lib/data";
 import { notify } from "@/lib/notify";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { todayVN } from "@/lib/format";
 import { STATUSES, type Status, type Task } from "@/lib/types";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -344,4 +345,79 @@ export async function updateMyAccount(_: unknown, f: FormData) {
   }
   revalidatePath("/", "layout");
   return { ok: "Đã lưu." };
+}
+
+// ---------- Chấm công ----------
+type Pos = { lat: number; lng: number; acc: number } | null;
+const cleanPos = (p: Pos) =>
+  p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180
+    ? { lat: p.lat, lng: p.lng, acc: Number.isFinite(p.acc) ? Math.round(p.acc) : null }
+    : null;
+
+export async function checkIn(pos: Pos, projectId: string | null): Promise<{ ok: boolean; error?: string }> {
+  const { me } = await getMe();
+  const admin = createAdminClient();
+  const p = cleanPos(pos);
+  const today = todayVN();
+  const { data: cur } = await admin.from("attendance").select("id, check_in").eq("user_id", me.id).eq("work_date", today).maybeSingle();
+  if (cur?.check_in) return { ok: false, error: "Hôm nay bạn đã vào ca rồi." };
+  const { error } = await admin.from("attendance").upsert(
+    { user_id: me.id, work_date: today, check_in: new Date().toISOString(), in_lat: p?.lat ?? null, in_lng: p?.lng ?? null, in_acc: p?.acc ?? null, project_id: projectId || null },
+    { onConflict: "user_id,work_date" }
+  );
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/attendance", "layout");
+  return { ok: true };
+}
+
+export async function checkOut(pos: Pos): Promise<{ ok: boolean; error?: string }> {
+  const { me } = await getMe();
+  const admin = createAdminClient();
+  const p = cleanPos(pos);
+  const { data: cur } = await admin.from("attendance").select("id, check_in, check_out").eq("user_id", me.id).eq("work_date", todayVN()).maybeSingle();
+  if (!cur?.check_in) return { ok: false, error: "Hôm nay bạn chưa vào ca." };
+  const { error } = await admin
+    .from("attendance")
+    .update({ check_out: new Date().toISOString(), out_lat: p?.lat ?? null, out_lng: p?.lng ?? null, out_acc: p?.acc ?? null })
+    .eq("id", cur.id);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/attendance", "layout");
+  return { ok: true };
+}
+
+export async function saveAttendanceSettings(f: FormData) {
+  const { supabase } = await requireAdmin();
+  const days = f.getAll("work_days").map(String).filter((d) => /^[1-7]$/.test(d));
+  const { error } = await supabase.from("attendance_settings").upsert({
+    id: 1,
+    work_start: str(f, "work_start") || "08:00",
+    work_end: str(f, "work_end") || "17:00",
+    lunch_minutes: Math.max(0, Math.min(240, Number(str(f, "lunch_minutes")) || 0)),
+    grace_minutes: Math.max(0, Math.min(120, Number(str(f, "grace_minutes")) || 0)),
+    work_days: days.join(","),
+  });
+  if (error) throw new Error(error.message);
+  revalidatePath("/attendance", "layout");
+}
+
+// Quản trị sửa / bổ sung chấm công (quên bấm, đi công tác...)
+export async function adminSetAttendance(f: FormData) {
+  const { me } = await requireAdmin();
+  const admin = createAdminClient();
+  const userId = str(f, "user_id");
+  const date = str(f, "work_date");
+  if (!userId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Chưa chọn nhân viên hoặc ngày.");
+  if (f.get("delete") === "1") {
+    await admin.from("attendance").delete().eq("user_id", userId).eq("work_date", date);
+  } else {
+    const tin = str(f, "check_in"), tout = str(f, "check_out");
+    if (!tin) throw new Error("Chưa nhập giờ vào.");
+    const at = (t: string) => new Date(`${date}T${t.slice(0, 5)}:00+07:00`).toISOString();
+    const { error } = await admin.from("attendance").upsert(
+      { user_id: userId, work_date: date, check_in: at(tin), check_out: tout ? at(tout) : null, note: str(f, "note"), edited_by: me.id },
+      { onConflict: "user_id,work_date" }
+    );
+    if (error) throw new Error(error.message);
+  }
+  revalidatePath("/attendance", "layout");
 }
