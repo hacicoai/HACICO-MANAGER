@@ -9,6 +9,7 @@ export default function ProjectForm({
   workflows,
   kinds,
   people,
+  viewers = [],
   submitLabel,
 }: {
   action: (f: FormData) => void | Promise<void>;
@@ -17,6 +18,7 @@ export default function ProjectForm({
   workflows: Workflow[];
   kinds: ProjectKind[];
   people: Profile[];
+  viewers?: string[];
   submitLabel: string;
 }) {
   const [wf, setWf] = useState(p ? p.workflow_id ?? "" : workflows[0]?.id ?? "");
@@ -65,6 +67,20 @@ export default function ProjectForm({
           {people.filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
         </select>
       </label>
+      <fieldset style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "8px 12px" }}>
+        <legend>Người được xem công trình này</legend>
+        <p className="meta" style={{ marginTop: 0 }}>
+          Người được chọn thấy công trình và mọi công việc của nó. Quản trị, người chịu trách nhiệm chính và người tạo công trình luôn thấy; người được giao việc thấy việc của mình.
+        </p>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px" }}>
+          {people.filter((x) => x.active && x.role !== "admin").map((x) => (
+            <label key={x.id} style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 400 }}>
+              <input type="checkbox" name="viewers" value={x.id} defaultChecked={viewers.includes(x.id)} style={{ width: "auto" }} />
+              {x.full_name}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <div className="acts"><button className="btn">{submitLabel}</button></div>
     </form>
   );

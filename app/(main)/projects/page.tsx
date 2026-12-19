@@ -22,9 +22,9 @@ export default async function Projects() {
   const lead = me.role !== "staff";
   const name = (id: string | null) => lk.people.find((p) => p.id === id)?.full_name;
   const wfName = (id: string | null) => lk.workflows.find((w) => w.id === id)?.name;
-  // Nhân viên chỉ thấy công trình mình phụ trách hoặc có việc được giao
-  const mine = new Set(tasks.filter((t) => t.assignee_id === me.id).map((t) => t.project_id));
-  const projects = lead ? lk.projects : lk.projects.filter((p) => p.manager_id === me.id || mine.has(p.id));
+  // Danh sách công trình đã được lọc theo quyền xem (SQL 005): Quản trị thấy hết;
+  // người khác thấy công trình mình phụ trách / tạo / được cấp quyền xem / có việc của mình.
+  const projects = lk.projects;
   return (
     <>
       <div className="head">
@@ -100,7 +100,7 @@ export default async function Projects() {
           </section>
         );
       })}
-      {!projects.length && <p className="empty">{lead ? "Chưa có công trình nào." : "Bạn chưa được giao công trình nào."}</p>}
+      {!projects.length && <p className="empty">{me.role === "admin" ? "Chưa có công trình nào." : "Bạn chưa được giao công trình nào."}</p>}
     </>
   );
 }

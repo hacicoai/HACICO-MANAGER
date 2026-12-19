@@ -214,15 +214,24 @@ export async function createProject(f: FormData) {
   const { supabase } = await requireLead();
   const fields = projectFields(f);
   if (!fields.name) throw new Error("Chưa nhập tên công trình.");
-  const { error } = await supabase.from("projects").insert(fields);
+  const { data, error } = await supabase.from("projects").insert(fields).select("id").single();
   if (error) throw new Error(error.message);
+  await saveViewers(supabase, data.id, f);
   revalidatePath("/", "layout");
   redirect("/projects");
+}
+// Lưu danh sách "Người được xem công trình này" (bỏ qua nếu chưa chạy SQL 005)
+async function saveViewers(supabase: Awaited<ReturnType<typeof requireLead>>["supabase"], projectId: string, f: FormData) {
+  const ids = [...new Set(f.getAll("viewers").map(String).filter(Boolean))];
+  const { error } = await supabase.from("project_viewers").delete().eq("project_id", projectId);
+  if (error) return;
+  if (ids.length) await supabase.from("project_viewers").insert(ids.map((user_id) => ({ project_id: projectId, user_id })));
 }
 export async function updateProject(id: string, f: FormData) {
   const { supabase } = await requireLead();
   const { error } = await supabase.from("projects").update(projectFields(f)).eq("id", id);
   if (error) throw new Error(error.message);
+  await saveViewers(supabase, id, f);
   revalidatePath("/", "layout");
   redirect("/projects");
 }
