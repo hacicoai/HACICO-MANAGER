@@ -61,8 +61,17 @@ export default async function Projects() {
             ) : (
               <Track L={L} />
             )}
-            {open.length > 0 && (
-              <TaskToggle projectId={p.id} count={open.length}>
+            <TaskToggle
+              projectId={p.id}
+              count={open.length}
+              actions={
+                <>
+                  <Link href={`/tasks/new?project=${p.id}`} className="btn ghost sm">+ Giao việc cho công trình này</Link>
+                  <Link href={`/?project=${p.id}`} className="btn ghost sm">Xem trên bảng</Link>
+                  {lead && <Link href={`/projects/${p.id}`} className="btn ghost sm">Sửa</Link>}
+                </>
+              }
+            >
               <table className="stack" style={{ marginTop: 10 }}>
                 <thead><tr><th>Công việc đang mở</th><th>Phụ trách</th><th>Hạn</th><th>Trạng thái</th></tr></thead>
                 <tbody>
@@ -76,13 +85,7 @@ export default async function Projects() {
                   ))}
                 </tbody>
               </table>
-              </TaskToggle>
-            )}
-            <div className="acts" style={{ marginTop: 10 }}>
-              <Link href={`/tasks/new?project=${p.id}`} className="btn ghost sm">+ Giao việc cho công trình này</Link>
-              <Link href={`/?project=${p.id}`} className="btn ghost sm">Xem trên bảng</Link>
-              {lead && <Link href={`/projects/${p.id}`} className="btn ghost sm">Sửa</Link>}
-            </div>
+            </TaskToggle>
           </section>
         );
       })}
