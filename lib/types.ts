@@ -1,4 +1,12 @@
 export type Role = "admin" | "manager" | "staff";
+export type Scope = "all" | "dept" | "own";
+export const SCOPES: { key: Scope; label: string }[] = [
+  { key: "all", label: "Tất cả công việc, công trình" },
+  { key: "dept", label: "Việc trong phòng ban mình" },
+  { key: "own", label: "Chỉ việc mình được giao / mình giao" },
+];
+// Dùng khi chưa chạy SQL 005 (bảng view_scopes chưa có)
+export const DEFAULT_SCOPES: Record<"manager" | "staff", Scope> = { manager: "all", staff: "own" };
 export type Status = "todo" | "doing" | "review" | "done";
 export type Priority = "high" | "normal" | "low";
 

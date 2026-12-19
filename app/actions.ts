@@ -348,6 +348,15 @@ export async function saveProjectKind(f: FormData) {
   revalidatePath("/", "layout");
 }
 
+export async function saveViewScopes(f: FormData) {
+  const { supabase } = await requireAdmin();
+  const ok = ["all", "dept", "own"];
+  const rows = ["manager", "staff"].map((role) => ({ role, task_scope: str(f, role) })).filter((r) => ok.includes(r.task_scope));
+  const { error } = await supabase.from("view_scopes").upsert(rows);
+  if (error) throw new Error("Chưa lưu được. Bố đã chạy SQL 005 trong Supabase chưa? (" + error.message + ")");
+  revalidatePath("/", "layout");
+}
+
 // ---------- Tài khoản cá nhân ----------
 export async function updateMyAccount(_: unknown, f: FormData) {
   const { supabase, me } = await getMe();

@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { saveDepartment, saveProjectKind, saveStage, saveWorkflow } from "@/app/actions";
+import { saveDepartment, saveProjectKind, saveStage, saveViewScopes, saveWorkflow } from "@/app/actions";
 import NewEmployeeForm from "@/components/NewEmployeeForm";
 import { getLookups, getMe } from "@/lib/data";
-import { ROLES } from "@/lib/types";
+import { ROLES, SCOPES } from "@/lib/types";
 
 function ListEditor({ title, items, action, hint, workflowId, addLabel = "Thêm mới…", id, notice }: { title: string; items: { id: string; name: string; position: number }[]; action: (f: FormData) => Promise<void>; hint: string; workflowId?: string; addLabel?: string; id?: string; notice?: string }) {
   return (
@@ -55,6 +55,24 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
             ))}
           </tbody>
         </table>
+      </section>
+      <section className="panel" id="quyen-xem">
+        <h2>Quyền xem công việc</h2>
+        <p className="meta" style={{ marginTop: -6 }}>
+          Chọn mỗi nhóm được xem tới đâu, áp dụng cho Bảng công việc, Tổng quan và Công trình. Quản trị luôn thấy tất cả.
+          Ai cũng luôn thấy việc mình được giao và việc mình giao cho người khác.
+        </p>
+        <form action={saveViewScopes} className="acts" style={{ flexWrap: "wrap", gap: 12 }}>
+          {(["manager", "staff"] as const).map((r) => (
+            <label key={r} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <b>{ROLES.find((x) => x.key === r)?.label}</b>
+              <select className="inp" name={r} defaultValue={lk.scopes[r]} style={{ width: "auto" }}>
+                {SCOPES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+              </select>
+            </label>
+          ))}
+          <button className="btn sm">Lưu quyền xem</button>
+        </form>
       </section>
       <section className="panel">
         <h2>Thêm nhân viên</h2>

@@ -22,9 +22,12 @@ export default async function Projects() {
   const lead = me.role !== "staff";
   const name = (id: string | null) => lk.people.find((p) => p.id === id)?.full_name;
   const wfName = (id: string | null) => lk.workflows.find((w) => w.id === id)?.name;
-  // Nhân viên chỉ thấy công trình mình phụ trách hoặc có việc được giao
-  const mine = new Set(tasks.filter((t) => t.assignee_id === me.id).map((t) => t.project_id));
-  const projects = lead ? lk.projects : lk.projects.filter((p) => p.manager_id === me.id || mine.has(p.id));
+  // Phạm vi xem do Quản trị cấp cho từng chức vụ (tab Quản trị > Quyền xem).
+  // Không phải "Tất cả" thì chỉ thấy công trình mình phụ trách hoặc có việc mình xem được.
+  const scope = me.role === "admin" ? "all" : lk.scopes[me.role];
+  const seen = scope === "own" ? tasks.filter((t) => t.assignee_id === me.id || t.created_by === me.id) : tasks;
+  const mine = new Set(seen.map((t) => t.project_id));
+  const projects = scope === "all" ? lk.projects : lk.projects.filter((p) => p.manager_id === me.id || mine.has(p.id));
   return (
     <>
       <div className="head">
@@ -100,7 +103,7 @@ export default async function Projects() {
           </section>
         );
       })}
-      {!projects.length && <p className="empty">{lead ? "Chưa có công trình nào." : "Bạn chưa được giao công trình nào."}</p>}
+      {!projects.length && <p className="empty">{scope === "all" ? "Chưa có công trình nào." : "Bạn chưa được giao công trình nào."}</p>}
     </>
   );
 }
