@@ -1,7 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { DEFAULT_PROJECT_KINDS, DEFAULT_SCOPES, type Scope, type Department, type Profile, type Project, type ProjectKind, type Stage, type Workflow } from "@/lib/types";
+import { DEFAULT_PROJECT_KINDS, type Department, type Profile, type Project, type ProjectKind, type Stage, type Workflow } from "@/lib/types";
 
 export async function getMe() {
   const supabase = await createClient();
@@ -28,14 +28,13 @@ export async function getMe() {
 
 export async function getLookups() {
   const supabase = await createClient();
-  const [d, s, p, pr, w, k, v] = await Promise.all([
+  const [d, s, p, pr, w, k] = await Promise.all([
     supabase.from("departments").select("*").order("position"),
     supabase.from("stages").select("*").order("position"),
     supabase.from("profiles").select("*").order("full_name"),
     supabase.from("projects").select("*").eq("archived", false).order("created_at"),
     supabase.from("workflows").select("*").order("position"),
     supabase.from("project_kinds").select("id, name, position").order("position"),
-    supabase.from("view_scopes").select("role, task_scope"),
   ]);
   return {
     departments: (d.data ?? []) as Department[],
@@ -43,10 +42,6 @@ export async function getLookups() {
     people: (p.data ?? []) as Profile[],
     projects: (pr.data ?? []) as Project[],
     workflows: (w.data ?? []) as Workflow[],
-    scopes: {
-      ...DEFAULT_SCOPES,
-      ...Object.fromEntries(((v.error ? [] : v.data) ?? []).map((r: { role: string; task_scope: Scope }) => [r.role, r.task_scope])),
-    } as Record<"manager" | "staff", Scope>,
     kinds: k.error ? DEFAULT_PROJECT_KINDS : ((k.data ?? []) as ProjectKind[]),
   };
 }
