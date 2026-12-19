@@ -99,6 +99,14 @@ create table if not exists public.push_subscriptions (
   created_at timestamptz not null default now()
 );
 
+-- ---------- Quyền truy cập (dự án Supabase mới không tự cấp) ----------
+grant usage on schema public to anon, authenticated, service_role;
+grant all on all tables in schema public to anon, authenticated, service_role;
+grant all on all sequences in schema public to anon, authenticated, service_role;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+
 -- ---------- Hàm tiện ích ----------
 create or replace function public.my_role() returns text
 language sql stable security definer set search_path = public as $$
@@ -211,3 +219,5 @@ select v.name, v.pos from (values
   ('Thi công',6), ('Chạy thử',7), ('Nghiệm thu PCCC',8), ('Bàn giao – Quyết toán',9), ('Bảo trì',10)
 ) as v(name, pos)
 where not exists (select 1 from public.stages);
+
+grant all on all functions in schema public to anon, authenticated, service_role;

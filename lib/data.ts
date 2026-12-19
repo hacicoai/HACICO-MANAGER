@@ -9,8 +9,17 @@ export async function getMe() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
-  const { data: me } = await supabase.from("profiles").select("*").eq("id", user.id).single<Profile>();
-  if (!me || !me.active) {
+  const { data: me, error } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle<Profile>();
+  if (error) {
+    console.error("Không đọc được hồ sơ:", error);
+    await supabase.auth.signOut();
+    redirect("/login?e=db");
+  }
+  if (!me) {
+    await supabase.auth.signOut();
+    redirect("/login?e=noprofile");
+  }
+  if (!me.active) {
     await supabase.auth.signOut();
     redirect("/login?e=inactive");
   }
