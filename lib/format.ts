@@ -40,3 +40,8 @@ export function initials(name: string): string {
     .join("")
     .toUpperCase();
 }
+
+// % hoàn thành theo quy trình: đang ở bước thứ k trên n bước thì được k/n.
+export function stagePct(total: number, idx: number) {
+  return total && idx >= 0 ? Math.round(((idx + 1) / total) * 100) : 0;
+}
