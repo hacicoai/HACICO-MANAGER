@@ -1,7 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import type { Department, Profile, Project, Stage } from "@/lib/types";
+import type { Department, Profile, Project, Stage, Workflow } from "@/lib/types";
 
 export async function getMe() {
   const supabase = await createClient();
@@ -28,16 +28,18 @@ export async function getMe() {
 
 export async function getLookups() {
   const supabase = await createClient();
-  const [d, s, p, pr] = await Promise.all([
+  const [d, s, p, pr, w] = await Promise.all([
     supabase.from("departments").select("*").order("position"),
     supabase.from("stages").select("*").order("position"),
     supabase.from("profiles").select("*").order("full_name"),
     supabase.from("projects").select("*").eq("archived", false).order("created_at"),
+    supabase.from("workflows").select("*").order("position"),
   ]);
   return {
     departments: (d.data ?? []) as Department[],
     stages: (s.data ?? []) as Stage[],
     people: (p.data ?? []) as Profile[],
     projects: (pr.data ?? []) as Project[],
+    workflows: (w.data ?? []) as Workflow[],
   };
 }

@@ -203,6 +203,7 @@ function projectFields(f: FormData) {
     client: str(f, "client"),
     address: str(f, "address"),
     kind: str(f, "kind") || "construction",
+    workflow_id: orNull(str(f, "workflow_id")),
     stage_id: orNull(str(f, "stage_id")),
     manager_id: orNull(str(f, "manager_id")),
     end_date: orNull(str(f, "end_date")),
@@ -313,7 +314,20 @@ export async function saveStage(f: FormData) {
   const name = str(f, "name");
   if (f.get("delete") === "1" && id) await supabase.from("stages").delete().eq("id", id);
   else if (id) await supabase.from("stages").update({ name, position: Number(str(f, "position")) || 0 }).eq("id", id);
-  else if (name) await supabase.from("stages").insert({ name, position: Number(str(f, "position")) || 99 });
+  else if (name) await supabase.from("stages").insert({ name, position: Number(str(f, "position")) || 99, workflow_id: orNull(str(f, "workflow_id")) });
+  revalidatePath("/", "layout");
+}
+
+export async function saveWorkflow(f: FormData) {
+  const { supabase } = await requireAdmin();
+  const id = str(f, "id");
+  const name = str(f, "name");
+  const position = Number(str(f, "position")) || 0;
+  let error;
+  if (f.get("delete") === "1" && id) ({ error } = await supabase.from("workflows").delete().eq("id", id));
+  else if (id) ({ error } = await supabase.from("workflows").update({ name, position }).eq("id", id));
+  else if (name) ({ error } = await supabase.from("workflows").insert({ name, position: position || 99 }));
+  if (error) throw new Error(error.message);
   revalidatePath("/", "layout");
 }
 

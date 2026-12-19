@@ -3,7 +3,8 @@ export type Status = "todo" | "doing" | "review" | "done";
 export type Priority = "high" | "normal" | "low";
 
 export type Department = { id: string; name: string; position: number };
-export type Stage = { id: string; name: string; position: number };
+export type Workflow = { id: string; name: string; position: number };
+export type Stage = { id: string; name: string; position: number; workflow_id: string | null };
 export type Profile = {
   id: string;
   full_name: string;
@@ -19,6 +20,7 @@ export type Project = {
   client: string;
   address: string;
   kind: "construction" | "maintenance" | "internal";
+  workflow_id: string | null;
   stage_id: string | null;
   manager_id: string | null;
   end_date: string | null;

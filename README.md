@@ -23,6 +23,7 @@ Next.js 15 (React 19) · Supabase (Postgres, đăng nhập, lưu ảnh, realtime
 ### 1. Supabase (cơ sở dữ liệu)
 1. Vào https://supabase.com, đăng nhập bằng GitHub, bấm **New project**. Chọn vùng **Southeast Asia (Singapore)**, đặt mật khẩu cơ sở dữ liệu và lưu lại.
 2. Vào **SQL Editor**, dán toàn bộ nội dung file `supabase/schema.sql`, bấm **Run**.
+   Sau đó dán tiếp file `supabase/migrations/002_nhieu_quy_trinh.sql`, bấm **Run** (thêm danh sách quy trình).
 3. Vào **Authentication → Sign In / Providers → Email**: tắt **Allow new users to sign up** (chỉ quản trị tạo tài khoản) và tắt **Confirm email**.
 4. Vào **Authentication → Users → Add user**: tạo tài khoản đầu tiên (của Giám đốc). Tài khoản đầu tiên tự động có quyền Quản trị.
 5. Vào **Project Settings → API**: ghi lại *Project URL*, *anon key*, *service_role key*.
