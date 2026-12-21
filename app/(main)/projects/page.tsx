@@ -1,4 +1,5 @@
 import Link from "next/link";
+import ProjectPanel, { PanelToggle, ToggleAll } from "@/components/ProjectPanel";
 import StageBar from "@/components/StageBar";
 import TaskToggle from "@/components/TaskToggle";
 import { getLookups, getMe } from "@/lib/data";
@@ -29,7 +30,10 @@ export default async function Projects() {
     <>
       <div className="head">
         <h1>Công trình</h1>
-        {lead && <Link href="/projects/new" className="btn lime">+ Thêm công trình</Link>}
+        <div className="acts">
+          {projects.length > 1 && <ToggleAll ids={projects.map((p) => p.id)} />}
+          {lead && <Link href="/projects/new" className="btn lime">+ Thêm công trình</Link>}
+        </div>
       </div>
       <div className="legend">
         {STATUSES.map((s) => <span key={s.key}><i style={{ background: s.color }} />{s.label}</span>)}
@@ -44,11 +48,11 @@ export default async function Projects() {
         const steps = p.workflow_id ? lk.stages.filter((s) => s.workflow_id === p.workflow_id) : [];
         const pct = steps.length ? stagePct(steps.length, steps.findIndex((s) => s.id === p.stage_id)) : avg;
         return (
-          <section key={p.id} id={p.id} className="panel">
+          <ProjectPanel key={p.id} id={p.id}>
             <div className="head" style={{ marginBottom: 6 }}>
               <div>
                 <h2 style={{ marginBottom: 2 }}>{p.name}</h2>
-                <div className="meta">
+                <div className="meta detail">
                   {lk.kinds.find((k) => k.id === p.kind) && <span className="tag">{lk.kinds.find((k) => k.id === p.kind)?.name}</span>}
                   {wfName(p.workflow_id) && <span className="tag">{wfName(p.workflow_id)}</span>}
                   {p.client && <span>{p.client}</span>}
@@ -57,8 +61,11 @@ export default async function Projects() {
                 </div>
               </div>
               <div style={{ textAlign: "right" }}>
-                <div className="big">{pct}%</div>
-                <div className="meta">{L.length} việc · {open.length} đang mở · {L.length - open.length} xong{late ? <span className="late"> · {late} trễ</span> : null}</div>
+                <div className="acts" style={{ justifyContent: "flex-end" }}>
+                  <PanelToggle />
+                  <div className="big">{pct}%</div>
+                </div>
+                <div className="meta detail">{L.length} việc · {open.length} đang mở · {L.length - open.length} xong{late ? <span className="late"> · {late} trễ</span> : null}</div>
               </div>
             </div>
             {steps.length > 0 ? (
@@ -66,6 +73,7 @@ export default async function Projects() {
             ) : (
               <Track L={L} />
             )}
+            <div className="detail">
             <TaskToggle
               projectId={p.id}
               count={all.length}
@@ -99,7 +107,8 @@ export default async function Projects() {
                 </tbody>
               </table>
             </TaskToggle>
-          </section>
+            </div>
+          </ProjectPanel>
         );
       })}
       {!projects.length && <p className="empty">{me.role === "admin" ? "Chưa có công trình nào." : "Bạn chưa được giao công trình nào."}</p>}
