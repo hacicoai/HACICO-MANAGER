@@ -124,3 +124,5 @@ form.f label.check{display:flex;align-items:center;gap:8px;color:var(--ink);font
 .loading { display: flex; align-items: center; gap: 10px; padding: 40px 0; color: #64748b; font-size: 15px; }
 .spinner { width: 18px; height: 18px; border: 2px solid #cbd5e1; border-top-color: #2563eb; border-radius: 50%; animation: spin 0.7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.panel.compact .detail{display:none}
+.panel.compact .head{margin-bottom:4px}
