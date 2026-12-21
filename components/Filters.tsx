@@ -1,6 +1,7 @@
 "use client";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { STATUSES } from "@/lib/types";
 
 type Opt = { id: string; name: string };
 
@@ -48,6 +49,11 @@ export default function Filters({
       {sel("user", "Tất cả nhân viên", [{ id: meId, name: "★ Việc của tôi" }, ...people])}
       {sel("dept", "Tất cả phòng ban", departments)}
       {sel("project", "Tất cả công trình", projects)}
+      {sel("status", "Tất cả trạng thái", [
+        { id: "open", name: "Chưa hoàn thành" },
+        { id: "overdue", name: "⚠ Quá hạn" },
+        ...STATUSES.map((s) => ({ id: s.key, name: s.label })),
+      ])}
     </div>
   );
 }

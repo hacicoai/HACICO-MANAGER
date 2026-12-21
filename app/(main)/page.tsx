@@ -42,7 +42,9 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
       ) : (
         <>
           <TaskTable tasks={tasks} people={people} projects={projects} />
-          <p style={{ color: "var(--mute)", fontSize: 13 }}>Việc đã hoàn thành chỉ hiện những việc xong trong 30 ngày qua.</p>
+          {f.status !== "done" && (
+            <p style={{ color: "var(--mute)", fontSize: 13 }}>Việc đã hoàn thành chỉ hiện những việc xong trong 30 ngày qua. Chọn trạng thái “Hoàn thành” để xem tất cả.</p>
+          )}
         </>
       )}
       <Link href="/tasks/new" className="btn fab" aria-label="Giao việc mới">+ Giao việc</Link>
