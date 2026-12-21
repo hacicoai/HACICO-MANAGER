@@ -1,5 +1,6 @@
 "use client";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { usePins } from "@/components/Pin";
 
 // Ẩn/hiện thông tin của một công trình. Khi thu gọn chỉ còn tên, % hoàn thành
 // và các bước quy trình (phần có class "detail" bị ẩn). Nhớ lựa chọn trên máy này.
@@ -9,6 +10,7 @@ const Ctx = createContext<{ compact: boolean; toggle: () => void }>({ compact: f
 
 export default function ProjectPanel({ id, children }: { id: string; children: ReactNode }) {
   const [compact, setCompact] = useState(false);
+  const pinned = usePins("project").includes(id);
   useEffect(() => {
     setCompact(localStorage.getItem(keyOf(id)) === "1");
     const on = (e: Event) => setCompact((e as CustomEvent<boolean>).detail);
@@ -23,7 +25,7 @@ export default function ProjectPanel({ id, children }: { id: string; children: R
   };
   return (
     <Ctx.Provider value={{ compact, toggle }}>
-      <section id={id} className={compact ? "panel compact" : "panel"}>{children}</section>
+      <section id={id} className={`panel${compact ? " compact" : ""}${pinned ? " pinned" : ""}`}>{children}</section>
     </Ctx.Provider>
   );
 }
