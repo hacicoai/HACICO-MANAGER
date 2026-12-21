@@ -1,22 +1,87 @@
+"use client";
 import Link from "next/link";
+import { useMemo, useState } from "react";
 import { fmtDate, isLate } from "@/lib/format";
 import { STATUSES, type Task } from "@/lib/types";
 
+type Key = "title" | "person" | "project" | "start" | "due" | "status" | "pct";
+const COLS: { key: Key; label: string }[] = [
+  { key: "title", label: "Tên công việc" },
+  { key: "person", label: "Người thực hiện" },
+  { key: "project", label: "Dự án" },
+  { key: "start", label: "Bắt đầu" },
+  { key: "due", label: "Kết thúc" },
+  { key: "status", label: "Trạng thái" },
+  { key: "pct", label: "Tỉ lệ hoàn thành" },
+];
+const pctOf = (t: Task) => (t.status === "done" ? 100 : t.progress ?? 0);
+
 export default function TaskTable({ tasks, people, projects }: { tasks: Task[]; people: Record<string, string>; projects: Record<string, string> }) {
+  const [sort, setSort] = useState<{ key: Key; dir: 1 | -1 } | null>(null);
+  const rows = useMemo(() => {
+    if (!sort) return tasks;
+    const val = (t: Task): string | number | null => {
+      switch (sort.key) {
+        case "title": return t.title;
+        case "person": return (t.assignee_id && people[t.assignee_id]) || null;
+        case "project": return (t.project_id && projects[t.project_id]) || null;
+        case "start": return t.start_date ?? null;
+        case "due": return t.due_date;
+        case "status": return STATUSES.findIndex((s) => s.key === t.status);
+        case "pct": return pctOf(t);
+      }
+    };
+    return [...tasks].sort((a, b) => {
+      const x = val(a), y = val(b);
+      // Ô trống luôn nằm cuối
+      if (x === null || x === "") return y === null || y === "" ? 0 : 1;
+      if (y === null || y === "") return -1;
+      const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "vi", { numeric: true });
+      return c * sort.dir;
+    });
+  }, [tasks, people, projects, sort]);
+  // Bấm lần 1: tăng dần, lần 2: giảm dần, lần 3: bỏ sắp xếp
+  const toggle = (key: Key) =>
+    setSort((s) => (!s || s.key !== key ? { key, dir: 1 } : s.dir === 1 ? { key, dir: -1 } : null));
   if (!tasks.length) return <p className="empty">Không có công việc nào.</p>;
   return (
     <section className="panel" style={{ overflowX: "auto" }}>
+      <label className="sort-m">
+        Sắp xếp:{" "}
+        <select
+          value={sort ? `${sort.key}:${sort.dir}` : ""}
+          onChange={(e) => {
+            const [k, d] = e.target.value.split(":");
+            setSort(k ? { key: k as Key, dir: d === "-1" ? -1 : 1 } : null);
+          }}
+        >
+          <option value="">Mặc định (theo hạn)</option>
+          {COLS.flatMap((c) => [
+            <option key={c.key + "1"} value={`${c.key}:1`}>{c.label} ↑</option>,
+            <option key={c.key + "-1"} value={`${c.key}:-1`}>{c.label} ↓</option>,
+          ])}
+        </select>
+      </label>
       <table className="stack">
         <thead>
           <tr>
-            <th>STT</th><th>Tên công việc</th><th>Người thực hiện</th><th>Dự án</th>
-            <th>Bắt đầu</th><th>Kết thúc</th><th>Trạng thái</th><th>Tỉ lệ hoàn thành</th>
+            <th>STT</th>
+            {COLS.map((c) => {
+              const on = sort?.key === c.key;
+              return (
+                <th key={c.key} aria-sort={on ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
+                  <button type="button" className="th-sort" onClick={() => toggle(c.key)} title="Bấm để sắp xếp">
+                    {c.label} <span aria-hidden>{on ? (sort.dir === 1 ? "▲" : "▼") : "↕"}</span>
+                  </button>
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>
-          {tasks.map((t, i) => {
+          {rows.map((t, i) => {
             const st = STATUSES.find((s) => s.key === t.status);
-            const pct = t.status === "done" ? 100 : t.progress ?? 0;
+            const pct = pctOf(t);
             return (
               <tr key={t.id}>
                 <td data-l="STT">{i + 1}</td>

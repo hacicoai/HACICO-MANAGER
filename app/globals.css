@@ -124,3 +124,6 @@ form.f label.check{display:flex;align-items:center;gap:8px;color:var(--ink);font
 .loading { display: flex; align-items: center; gap: 10px; padding: 40px 0; color: #64748b; font-size: 15px; }
 .spinner { width: 18px; height: 18px; border: 2px solid #cbd5e1; border-top-color: #2563eb; border-radius: 50%; animation: spin 0.7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.th-sort{all:unset;cursor:pointer;color:inherit;font:inherit;white-space:nowrap}.th-sort:hover{color:var(--ink,inherit);text-decoration:underline}.th-sort:focus-visible{outline:2px solid var(--g2);outline-offset:2px}.th-sort span{opacity:.55;font-size:11px}th[aria-sort=ascending] .th-sort span,th[aria-sort=descending] .th-sort span{opacity:1}
+.sort-m{display:none}
+@media(max-width:700px){.sort-m{display:flex;align-items:center;gap:6px;margin-bottom:8px;font-size:14px;color:var(--mute)}.sort-m select{flex:1;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);min-height:44px;font-size:16px}}
