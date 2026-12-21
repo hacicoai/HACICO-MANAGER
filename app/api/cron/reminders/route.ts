@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { notify } from "@/lib/notify";
+import { notifyNow as notify } from "@/lib/notify";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fmtDate, todayVN } from "@/lib/format";
 

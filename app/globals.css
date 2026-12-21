@@ -119,3 +119,8 @@ form.f label.check{display:flex;align-items:center;gap:8px;color:var(--ink);font
 .hbar{height:10px;background:var(--line);border-radius:4px;overflow:hidden;min-width:60px}
 .hbar i{display:block;height:100%;background:var(--g2)}
 .hbar i.overh{background:var(--red)}
+
+/* Đang tải trang */
+.loading { display: flex; align-items: center; gap: 10px; padding: 40px 0; color: #64748b; font-size: 15px; }
+.spinner { width: 18px; height: 18px; border: 2px solid #cbd5e1; border-top-color: #2563eb; border-radius: 50%; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
