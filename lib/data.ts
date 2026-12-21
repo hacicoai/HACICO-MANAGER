@@ -1,9 +1,11 @@
 import "server-only";
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { DEFAULT_PROJECT_KINDS, type Department, type Profile, type Project, type ProjectKind, type Stage, type Workflow } from "@/lib/types";
 
-export async function getMe() {
+// cache(): trong một lần tải trang, layout và trang dùng chung kết quả, không gọi Supabase lặp lại
+export const getMe = cache(async () => {
   const supabase = await createClient();
   const {
     data: { user },
@@ -24,9 +26,9 @@ export async function getMe() {
     redirect("/login?e=inactive");
   }
   return { supabase, me, email: user.email ?? "" };
-}
+});
 
-export async function getLookups() {
+export const getLookups = cache(async () => {
   const supabase = await createClient();
   const [d, s, p, pr, w, k] = await Promise.all([
     supabase.from("departments").select("*").order("position"),
@@ -44,4 +46,4 @@ export async function getLookups() {
     workflows: (w.data ?? []) as Workflow[],
     kinds: k.error ? DEFAULT_PROJECT_KINDS : ((k.data ?? []) as ProjectKind[]),
   };
-}
+});

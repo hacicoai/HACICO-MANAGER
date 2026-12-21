@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import webpush from "web-push";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -13,8 +14,19 @@ function setup() {
   return true;
 }
 
-/** Lưu thông báo trong app và gửi thông báo đẩy tới điện thoại / máy tính. */
+/**
+ * Lưu thông báo trong app và gửi thông báo đẩy tới điện thoại / máy tính.
+ * Chạy sau khi đã trả kết quả cho người bấm (after), nên người bấm không phải chờ gửi thông báo.
+ */
 export async function notify(
+  userIds: (string | null | undefined)[],
+  n: { title: string; body?: string; taskId?: string | null; url?: string },
+  exceptUserId?: string
+) {
+  after(() => notifyNow(userIds, n, exceptUserId).catch((e) => console.error("Gửi thông báo lỗi:", e)));
+}
+
+export async function notifyNow(
   userIds: (string | null | undefined)[],
   n: { title: string; body?: string; taskId?: string | null; url?: string },
   exceptUserId?: string
