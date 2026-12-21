@@ -129,3 +129,16 @@ form.f label.check{display:flex;align-items:center;gap:8px;color:var(--ink);font
 @media(max-width:700px){.sort-m{display:flex;align-items:center;gap:6px;margin-bottom:8px;font-size:14px;color:var(--mute)}.sort-m select{flex:1;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);min-height:44px;font-size:16px}}
 .panel.compact .detail{display:none}
 .panel.compact .head{margin-bottom:4px}
+
+/* Ghim công trình / công việc */
+.pin{background:none;border:0;cursor:pointer;font-size:18px;line-height:1;color:#94a3b8;padding:4px 6px;min-height:auto}
+.pin.on{color:#f59e0b}
+.pin:disabled{opacity:.5}
+.pin.btn{font-size:13.5px}
+.pin.btn.on{border-color:#f59e0b}
+.pinmove{display:inline-flex;gap:4px}
+.pinmove .btn{min-width:34px;padding:5px 8px}
+.pinmove .btn:disabled{opacity:.35}
+.panel.pinned{border-left:4px solid #f59e0b}
+.pinhead{font-size:14px;font-weight:700;color:var(--mute);margin:14px 0 8px;text-transform:uppercase;letter-spacing:.03em}
+.ttl{display:inline-flex;align-items:center;gap:2px}

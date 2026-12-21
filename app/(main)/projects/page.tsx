@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { PinButton, PinMove, PinScope, PinSorted } from "@/components/Pin";
 import ProjectPanel, { PanelToggle, ToggleAll } from "@/components/ProjectPanel";
 import StageBar from "@/components/StageBar";
 import TaskToggle from "@/components/TaskToggle";
 import { getLookups, getMe } from "@/lib/data";
 import { fmtDate, isLate, stagePct } from "@/lib/format";
+import { getPins } from "@/lib/pins";
 import { loadTasks } from "@/lib/tasks";
 import { STATUSES, type Task } from "@/lib/types";
 
@@ -19,7 +21,9 @@ function Track({ L }: { L: Task[] }) {
 }
 
 export default async function Projects() {
-  const [{ me }, lk, tasks] = await Promise.all([getMe(), getLookups(), loadTasks({}, { allDone: true })]);
+  const [{ me, supabase }, lk, tasks] = await Promise.all([getMe(), getLookups(), loadTasks({}, { allDone: true })]);
+  // Ghim của người đang xem (null = chưa chạy SQL 008, ẩn nút ghim)
+  const [pinP, pinT] = await Promise.all([getPins(supabase, "project"), getPins(supabase, "task")]);
   const lead = me.role !== "staff";
   const name = (id: string | null) => lk.people.find((p) => p.id === id)?.full_name;
   const wfName = (id: string | null) => lk.workflows.find((w) => w.id === id)?.name;
@@ -27,7 +31,7 @@ export default async function Projects() {
   // người khác thấy công trình mình phụ trách / tạo / được cấp quyền xem / có việc của mình.
   const projects = lk.projects;
   return (
-    <>
+    <PinScope project={pinP} task={pinT}>
       <div className="head">
         <h1>Công trình</h1>
         <div className="acts">
@@ -38,20 +42,26 @@ export default async function Projects() {
       <div className="legend">
         {STATUSES.map((s) => <span key={s.key}><i style={{ background: s.color }} />{s.label}</span>)}
       </div>
-      {projects.map((p) => {
+      <PinSorted
+        kind="project"
+        heads={{ pinned: "Đã ghim", rest: "Công trình khác" }}
+        items={projects.map((p) => {
         const L = tasks.filter((t) => t.project_id === p.id);
         const open = L.filter((t) => t.status !== "done");
-        // Hiện đủ mọi việc của công trình: việc đang mở trước, việc đã xong xếp cuối.
+        // Hiện đủ mọi việc của công trình: việc đã ghim trên cùng, rồi việc đang mở, việc đã xong xếp cuối.
         const all = [...open, ...L.filter((t) => t.status === "done")];
         const avg = L.length ? Math.round(L.reduce((a, t) => a + (t.status === "done" ? 100 : t.progress), 0) / L.length) : 0;
         const late = L.filter(isLate).length;
         const steps = p.workflow_id ? lk.stages.filter((s) => s.workflow_id === p.workflow_id) : [];
         const pct = steps.length ? stagePct(steps.length, steps.findIndex((s) => s.id === p.stage_id)) : avg;
-        return (
-          <ProjectPanel key={p.id} id={p.id}>
+        return { id: p.id, node: (
+          <ProjectPanel id={p.id}>
             <div className="head" style={{ marginBottom: 6 }}>
               <div>
-                <h2 style={{ marginBottom: 2 }}>{p.name}</h2>
+                <h2 style={{ marginBottom: 2 }} className="ttl">
+                  {pinP && <PinButton kind="project" id={p.id} />}
+                  {p.name}
+                </h2>
                 <div className="meta detail">
                   {lk.kinds.find((k) => k.id === p.kind) && <span className="tag">{lk.kinds.find((k) => k.id === p.kind)?.name}</span>}
                   {wfName(p.workflow_id) && <span className="tag">{wfName(p.workflow_id)}</span>}
@@ -62,6 +72,7 @@ export default async function Projects() {
               </div>
               <div style={{ textAlign: "right" }}>
                 <div className="acts" style={{ justifyContent: "flex-end" }}>
+                  <PinMove kind="project" id={p.id} />
                   <PanelToggle />
                   <div className="big">{pct}%</div>
                 </div>
@@ -88,9 +99,14 @@ export default async function Projects() {
               <table className="stack" style={{ marginTop: 10 }}>
                 <thead><tr><th>Công việc ({all.length})</th><th>Phụ trách</th><th>Hạn</th><th>Trạng thái</th><th>Hoàn thành</th></tr></thead>
                 <tbody>
-                  {all.map((t) => (
-                    <tr key={t.id} style={t.status === "done" ? { opacity: 0.6 } : undefined}>
-                      <td><Link href={`/tasks/${t.id}`}>{t.title}</Link></td>
+                  <PinSorted kind="task" items={all.map((t) => ({ id: t.id, node: (
+                    <tr style={t.status === "done" ? { opacity: 0.6 } : undefined}>
+                      <td>
+                        <span className="ttl">
+                          {pinT && <PinButton kind="task" id={t.id} />}
+                          <Link href={`/tasks/${t.id}`}>{t.title}</Link>
+                        </span>
+                      </td>
                       <td>{name(t.assignee_id) ?? "—"}</td>
                       <td className={t.status !== "done" && isLate(t) ? "late" : ""}>{fmtDate(t.due_date)}</td>
                       <td>{STATUSES.find((s) => s.key === t.status)?.label}</td>
@@ -103,15 +119,16 @@ export default async function Projects() {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                  ) }))} />
                 </tbody>
               </table>
             </TaskToggle>
             </div>
           </ProjectPanel>
-        );
+        ) };
       })}
+      />
       {!projects.length && <p className="empty">{me.role === "admin" ? "Chưa có công trình nào." : "Bạn chưa được giao công trình nào."}</p>}
-    </>
+    </PinScope>
   );
 }

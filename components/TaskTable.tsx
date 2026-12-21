@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { PinButton } from "@/components/Pin";
 import { fmtDate, isLate } from "@/lib/format";
 import { STATUSES, type Task } from "@/lib/types";
 
@@ -16,7 +17,7 @@ const COLS: { key: Key; label: string }[] = [
 ];
 const pctOf = (t: Task) => (t.status === "done" ? 100 : t.progress ?? 0);
 
-export default function TaskTable({ tasks, people, projects }: { tasks: Task[]; people: Record<string, string>; projects: Record<string, string> }) {
+export default function TaskTable({ tasks, people, projects, canPin }: { tasks: Task[]; people: Record<string, string>; projects: Record<string, string>; canPin?: boolean }) {
   const [sort, setSort] = useState<{ key: Key; dir: 1 | -1 } | null>(null);
   const rows = useMemo(() => {
     if (!sort) return tasks;
@@ -85,7 +86,12 @@ export default function TaskTable({ tasks, people, projects }: { tasks: Task[]; 
             return (
               <tr key={t.id}>
                 <td data-l="STT">{i + 1}</td>
-                <td data-l="Công việc"><Link href={`/tasks/${t.id}`}>{t.title}</Link></td>
+                <td data-l="Công việc">
+                  <span className="ttl">
+                    {canPin && <PinButton kind="task" id={t.id} />}
+                    <Link href={`/tasks/${t.id}`}>{t.title}</Link>
+                  </span>
+                </td>
                 <td data-l="Thực hiện">{(t.assignee_id && people[t.assignee_id]) || "—"}</td>
                 <td data-l="Dự án">{(t.project_id && projects[t.project_id]) || "—"}</td>
                 <td data-l="Bắt đầu">{t.start_date ? fmtDate(t.start_date) : "—"}</td>

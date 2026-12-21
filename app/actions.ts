@@ -526,3 +526,46 @@ export async function addReportComment(reportId: string, f: FormData) {
   await notify([r.user_id], { title: `${me.full_name} nhận xét báo cáo ngày ${r.report_date.slice(8, 10)}/${r.report_date.slice(5, 7)}`, body: body.slice(0, 140), url: `/time/reports?d=${r.report_date}` }, me.id);
   revalidatePath("/time", "layout");
 }
+
+// ---------- Ghim công trình / công việc (mỗi người ghim riêng) ----------
+const NEED_008 = "Chưa bật tính năng ghim: Giám đốc cần chạy SQL 008 trong Supabase.";
+type PinKind = "project" | "task";
+
+async function pinIds(kind: PinKind) {
+  const { supabase, me } = await getMe();
+  const { data, error } = await supabase.from("pins").select("item_id").eq("user_id", me.id).eq("kind", kind).order("position").order("created_at");
+  return { supabase, me, error, ids: (data ?? []).map((r) => r.item_id as string) };
+}
+
+/** Ghim (pin = true) hoặc bỏ ghim (pin = false) */
+export async function togglePin(kind: PinKind, id: string, pin: boolean): Promise<{ ok: boolean; error?: string }> {
+  if (kind !== "project" && kind !== "task") return { ok: false, error: "Sai loại ghim." };
+  const { supabase, me, error, ids } = await pinIds(kind);
+  if (error) return { ok: false, error: NEED_008 };
+  if (pin === ids.includes(id)) return { ok: true };
+  if (!pin) {
+    const r = await supabase.from("pins").delete().eq("user_id", me.id).eq("kind", kind).eq("item_id", id);
+    if (r.error) return { ok: false, error: r.error.message };
+  } else {
+    // chỉ ghim được thứ mình xem được
+    const { data } = await supabase.from(kind === "project" ? "projects" : "tasks").select("id").eq("id", id).maybeSingle();
+    if (!data) return { ok: false, error: "Không tìm thấy mục cần ghim." };
+    // ghim mới xếp cuối danh sách ghim
+    const r = await supabase.from("pins").insert({ user_id: me.id, kind, item_id: id, position: ids.length });
+    if (r.error) return { ok: false, error: r.error.message };
+  }
+  return { ok: true }; // giao diện đã tự đổi ngay khi bấm, không cần tải lại trang
+}
+
+/** Lưu thứ tự ưu tiên các mục đã ghim (đầu danh sách = ưu tiên nhất) */
+export async function setPinOrder(kind: PinKind, order: string[]): Promise<{ ok: boolean; error?: string }> {
+  const { supabase, me, error, ids } = await pinIds(kind);
+  if (error) return { ok: false, error: NEED_008 };
+  // chỉ xếp những mục đang ghim; mục ghim chưa có trong danh sách gửi lên thì xếp cuối
+  const L = [...order.filter((id) => ids.includes(id)), ...ids.filter((id) => !order.includes(id))];
+  const r = await supabase
+    .from("pins")
+    .upsert(L.map((item_id, position) => ({ user_id: me.id, kind, item_id, position })), { onConflict: "user_id,kind,item_id" });
+  if (r.error) return { ok: false, error: r.error.message };
+  return { ok: true };
+}

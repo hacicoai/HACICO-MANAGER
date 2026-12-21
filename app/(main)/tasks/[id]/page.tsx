@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { addComment, deleteTask, deleteTimeEntry } from "@/app/actions";
 import TimerButton from "@/components/TimerButton";
+import { PinButton, PinScope } from "@/components/Pin";
+import { getPins } from "@/lib/pins";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { entryHours, fmtHours, sumHours, type TimeEntry } from "@/lib/timelog";
 import { getRunning, hasTimelog } from "@/lib/timelog-data";
@@ -25,12 +27,13 @@ export default async function TaskPage({
   const { data: t } = await supabase.from("tasks").select("*").eq("id", id).single<Task>();
   if (!t) notFound();
   // Người xem được việc thì xem được toàn bộ giờ đã bấm cho việc đó
-  const [{ data: comments }, { data: files }, { data: ents }, running, timelog] = await Promise.all([
+  const [{ data: comments }, { data: files }, { data: ents }, running, timelog, pins] = await Promise.all([
     supabase.from("task_comments").select("*").eq("task_id", id).order("created_at"),
     supabase.from("task_files").select("*").eq("task_id", id).order("created_at"),
     createAdminClient().from("time_entries").select("id, user_id, task_id, started_at, ended_at").eq("task_id", id).order("started_at", { ascending: false }).limit(500),
     getRunning(supabase, me.id),
     hasTimelog(supabase),
+    getPins(supabase, "task"),
   ]);
   const entries = (ents ?? []) as TimeEntry[];
   const logged = sumHours(entries);
@@ -57,6 +60,7 @@ export default async function TaskPage({
       <div className="head">
         <h1>{t.title}</h1>
         <div className="acts">
+          {pins && <PinScope task={pins}><PinButton kind="task" id={id} label /></PinScope>}
           {canEdit && <Link href={`/tasks/${id}/edit`} className="btn ghost sm">Sửa</Link>}
           {canDelete && (
             <form action={deleteTask.bind(null, id)}>
