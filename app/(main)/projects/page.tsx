@@ -37,6 +37,8 @@ export default async function Projects() {
       {projects.map((p) => {
         const L = tasks.filter((t) => t.project_id === p.id);
         const open = L.filter((t) => t.status !== "done");
+        // Hiện đủ mọi việc của công trình: việc đang mở trước, việc đã xong xếp cuối.
+        const all = [...open, ...L.filter((t) => t.status === "done")];
         const avg = L.length ? Math.round(L.reduce((a, t) => a + (t.status === "done" ? 100 : t.progress), 0) / L.length) : 0;
         const late = L.filter(isLate).length;
         const steps = p.workflow_id ? lk.stages.filter((s) => s.workflow_id === p.workflow_id) : [];
@@ -56,7 +58,7 @@ export default async function Projects() {
               </div>
               <div style={{ textAlign: "right" }}>
                 <div className="big">{pct}%</div>
-                <div className="meta">{open.length} việc đang mở{late ? <span className="late"> · {late} trễ</span> : null}</div>
+                <div className="meta">{L.length} việc · {open.length} đang mở · {L.length - open.length} xong{late ? <span className="late"> · {late} trễ</span> : null}</div>
               </div>
             </div>
             {steps.length > 0 ? (
@@ -66,7 +68,7 @@ export default async function Projects() {
             )}
             <TaskToggle
               projectId={p.id}
-              count={open.length}
+              count={all.length}
               actions={
                 <>
                   <Link href={`/tasks/new?project=${p.id}`} className="btn ghost sm">+ Giao việc cho công trình này</Link>
@@ -76,20 +78,20 @@ export default async function Projects() {
               }
             >
               <table className="stack" style={{ marginTop: 10 }}>
-                <thead><tr><th>Công việc đang mở</th><th>Phụ trách</th><th>Hạn</th><th>Trạng thái</th><th>Hoàn thành</th></tr></thead>
+                <thead><tr><th>Công việc ({all.length})</th><th>Phụ trách</th><th>Hạn</th><th>Trạng thái</th><th>Hoàn thành</th></tr></thead>
                 <tbody>
-                  {open.slice(0, 12).map((t) => (
-                    <tr key={t.id}>
+                  {all.map((t) => (
+                    <tr key={t.id} style={t.status === "done" ? { opacity: 0.6 } : undefined}>
                       <td><Link href={`/tasks/${t.id}`}>{t.title}</Link></td>
                       <td>{name(t.assignee_id) ?? "—"}</td>
-                      <td className={isLate(t) ? "late" : ""}>{fmtDate(t.due_date)}</td>
+                      <td className={t.status !== "done" && isLate(t) ? "late" : ""}>{fmtDate(t.due_date)}</td>
                       <td>{STATUSES.find((s) => s.key === t.status)?.label}</td>
                       <td>
                         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                           <div className="track" style={{ height: 8, width: 70, flex: "none" }}>
-                            <i style={{ width: `${t.progress ?? 0}%`, background: "#00875a" }} />
+                            <i style={{ width: `${t.status === "done" ? 100 : t.progress ?? 0}%`, background: "#00875a" }} />
                           </div>
-                          <b>{t.progress ?? 0}%</b>
+                          <b>{t.status === "done" ? 100 : t.progress ?? 0}%</b>
                         </div>
                       </td>
                     </tr>
