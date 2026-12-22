@@ -10,19 +10,23 @@ export default function AssigneePicker({
   people,
   value,
   onChange,
+  label = "Người phụ trách",
+  none = "chưa giao",
 }: {
   people: Profile[];
   value: string[];
   onChange: (ids: string[]) => void;
+  label?: string;
+  none?: string; // chữ hiện khi chưa chọn ai
 }) {
   const [q, setQ] = useState("");
   const list = people.filter((p) => plain(`${p.full_name} ${p.job_title}`).includes(plain(q.trim())));
   const names = value.map((id) => people.find((p) => p.id === id)?.full_name).filter(Boolean);
   return (
-    <div className="lbl" role="group" aria-label="Người phụ trách">
+    <div className="lbl" role="group" aria-label={label}>
       <div>
-        Người phụ trách (tích chọn được nhiều người):{" "}
-        <b style={{ color: "var(--ink)" }}>{names.length ? names.join(", ") : "chưa giao"}</b>
+        {label} (tích chọn được nhiều người):{" "}
+        <b style={{ color: "var(--ink)" }}>{names.length ? names.join(", ") : none}</b>
       </div>
       {value.map((id) => <input key={id} type="hidden" name="assignee_ids" value={id} />)}
       <div className="picker">

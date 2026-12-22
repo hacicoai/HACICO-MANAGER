@@ -9,13 +9,15 @@ import { getRunning } from "@/lib/timelog-data";
 
 export default async function MainLayout({ children }: { children: React.ReactNode }) {
   const { supabase, me } = await getMe();
-  const [{ count }, running] = await Promise.all([
+  const [{ count }, running, notices] = await Promise.all([
     supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", me.id).is("read_at", null),
     getRunning(supabase, me.id),
+    supabase.rpc("unread_notices"), // chưa chạy SQL 011 thì data = null
   ]);
   const links = [
     { href: "/", label: "Công việc" },
     { href: "/projects", label: "Công trình" },
+    { href: "/notices", label: "Bảng thông báo", badge: (notices.data as number | null) ?? 0 },
     { href: "/attendance", label: "Chấm công" },
     { href: "/time", label: "Giờ làm" },
     { href: "/people", label: "Nhân sự" },
