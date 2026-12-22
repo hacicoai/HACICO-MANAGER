@@ -4,13 +4,13 @@ import { PRIORITIES, type Task } from "@/lib/types";
 
 export default function TaskCard({
   t,
-  assignee,
+  assignees,
   project,
   draggable,
   onDragStart,
 }: {
   t: Task;
-  assignee?: string;
+  assignees: string[];
   project?: string;
   draggable?: boolean;
   onDragStart?: (e: React.DragEvent) => void;
@@ -25,10 +25,10 @@ export default function TaskCard({
         {t.repeat_monthly && <span className="tag">Hằng tháng</span>}
       </div>
       <div className="meta" style={{ marginTop: 6 }}>
-        {assignee ? (
+        {assignees.length ? (
           <>
-            <span className="avatar" style={{ width: 24, height: 24, fontSize: 10.5 }}>{initials(assignee)}</span>
-            {assignee}
+            {assignees.map((a, i) => <span key={i} className="avatar" style={{ width: 24, height: 24, fontSize: 10.5 }}>{initials(a)}</span>)}
+            {assignees.join(", ")}
           </>
         ) : (
           <span>Chưa giao</span>

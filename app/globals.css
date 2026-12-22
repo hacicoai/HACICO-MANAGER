@@ -139,3 +139,17 @@ form.f label.check{display:flex;align-items:center;gap:8px;color:var(--ink);font
 .panel.pinned{border-left:4px solid #f59e0b}
 .pinhead{font-size:14px;font-weight:700;color:var(--mute);margin:14px 0 8px;text-transform:uppercase;letter-spacing:.03em}
 .ttl{display:inline-flex;align-items:center;gap:2px}
+
+/* Chọn nhiều người phụ trách */
+.picker{border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px}
+.picker-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:0 12px;max-height:200px;overflow-y:auto}
+form.f .picker input[type=search]{margin-bottom:6px;padding:8px 10px;background:var(--card)}
+.picker label.check{min-height:38px;cursor:pointer}
+.picker input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:var(--g)}
+.picker small{color:var(--mute)}
+
+/* Hộp giao việc tại chỗ */
+.dlg{width:min(760px,calc(100vw - 20px));max-width:none;max-height:calc(100dvh - 20px);overflow-y:auto;border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--card);color:var(--ink)}
+.dlg::backdrop{background:#0008}
+.dlg .head h2{font-size:19px;flex:1}
+.dlg form.panel{border:0;padding:0;margin:0}

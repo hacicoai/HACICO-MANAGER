@@ -6,6 +6,7 @@ import { getLookups, getMe } from "@/lib/data";
 import { fmtDate, fmtDateTime, initials, todayVN } from "@/lib/format";
 import { entryHours, fmtHours, sumHours, type DailyReport, type ReportComment } from "@/lib/timelog";
 import { getRunning, hasTimelog, loadEntries, loadTaskEntries } from "@/lib/timelog-data";
+import { loadOpenTasksOf } from "@/lib/tasks";
 import type { Task } from "@/lib/types";
 
 export default async function TimeToday() {
@@ -19,13 +20,12 @@ export default async function TimeToday() {
     );
   }
   const today = todayVN();
-  const [running, todayEntries, { data: myTasks }, { data: rep }] = await Promise.all([
+  const [running, todayEntries, tasks, { data: rep }] = await Promise.all([
     getRunning(supabase, me.id),
     loadEntries(supabase, today, today, { userId: me.id }),
-    supabase.from("tasks").select("*").eq("assignee_id", me.id).neq("status", "done").order("due_date", { ascending: true, nullsFirst: false }).limit(200),
+    loadOpenTasksOf(me.id),
     supabase.from("daily_reports").select("*").eq("user_id", me.id).eq("report_date", today).maybeSingle<DailyReport>(),
   ]);
-  const tasks = (myTasks ?? []) as Task[];
   // việc đã bấm giờ hôm nay nhưng không còn trong danh sách (đã xong, việc người khác)
   const extraIds = [...new Set(todayEntries.map((e) => e.task_id))].filter((id) => !tasks.some((t) => t.id === id));
   const { data: extra } = extraIds.length ? await supabase.from("tasks").select("*").in("id", extraIds) : { data: [] };

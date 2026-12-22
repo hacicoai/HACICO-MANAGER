@@ -6,7 +6,7 @@ Dùng được trên máy tính và điện thoại (cài lên màn hình chính
 ## Tính năng
 
 - **Bảng công việc** 4 cột: Cần làm, Đang làm, Chờ duyệt, Hoàn thành. Kéo thả trên máy tính, bấm nút trên điện thoại.
-- **Giao việc**: công trình, phòng ban, người phụ trách, hạn, ưu tiên, % tiến độ, việc lặp lại hằng tháng (bảo trì định kỳ).
+- **Giao việc**: công trình, phòng ban, một hoặc nhiều người phụ trách, hạn, ưu tiên, % tiến độ, việc lặp lại hằng tháng (bảo trì định kỳ).
 - **Trao đổi** trong từng việc, **ảnh hiện trường và tài liệu** đính kèm.
 - **Công trình** đi theo quy trình (Khảo sát → … → Nghiệm thu PCCC → Bàn giao → Bảo trì), xem tiến độ và việc trễ.
 - **Nhân sự**: mỗi người đang giữ bao nhiêu việc, bao nhiêu việc trễ.
@@ -26,6 +26,7 @@ Next.js 15 (React 19) · Supabase (Postgres, đăng nhập, lưu ảnh, realtime
 2. Vào **SQL Editor**, dán toàn bộ nội dung file `supabase/schema.sql`, bấm **Run**.
    Sau đó dán tiếp file `supabase/migrations/002_nhieu_quy_trinh.sql`, bấm **Run** (thêm danh sách quy trình),
    rồi file `supabase/migrations/003_cham_cong.sql`, bấm **Run** (thêm chấm công).
+   Làm tương tự lần lượt với các file 004 đến 009 trong cùng thư mục.
 3. Vào **Authentication → Sign In / Providers → Email**: tắt **Allow new users to sign up** (chỉ quản trị tạo tài khoản) và tắt **Confirm email**.
 4. Vào **Authentication → Users → Add user**: tạo tài khoản đầu tiên (của Giám đốc). Tài khoản đầu tiên tự động có quyền Quản trị.
 5. Vào **Project Settings → API**: ghi lại *Project URL*, *anon key*, *service_role key*.

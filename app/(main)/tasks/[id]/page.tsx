@@ -11,7 +11,7 @@ import FileUpload from "@/components/FileUpload";
 import TaskQuick from "@/components/TaskQuick";
 import { getLookups, getMe } from "@/lib/data";
 import { fmtDate, fmtDateTime, initials, isLate } from "@/lib/format";
-import { PRIORITIES, type Task } from "@/lib/types";
+import { assigneesOf, PRIORITIES, type Task } from "@/lib/types";
 
 export default async function TaskPage({
   params,
@@ -43,11 +43,11 @@ export default async function TaskPage({
     : [];
   const name = (uid: string | null) => lk.people.find((p) => p.id === uid)?.full_name ?? "—";
   const lead = me.role !== "staff";
-  const canEdit = lead || t.assignee_id === me.id || t.created_by === me.id;
+  const canEdit = lead || assigneesOf(t).includes(me.id) || t.created_by === me.id;
   const canDelete = lead || t.created_by === me.id;
   const project = lk.projects.find((p) => p.id === t.project_id);
   const rows: [string, React.ReactNode][] = [
-    ["Người phụ trách", name(t.assignee_id)],
+    ["Người phụ trách", assigneesOf(t).map(name).join(", ") || "—"],
     ["Người giao", name(t.created_by)],
     ["Công trình", project ? <Link href={`/projects#${project.id}`}>{project.name}</Link> : "—"],
     ["Phòng ban", lk.departments.find((d) => d.id === t.department_id)?.name ?? "—"],

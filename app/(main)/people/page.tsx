@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getLookups } from "@/lib/data";
 import { initials, isLate } from "@/lib/format";
 import { loadTasks } from "@/lib/tasks";
-import { ROLES } from "@/lib/types";
+import { assigneesOf, ROLES } from "@/lib/types";
 
 export default async function People() {
   const [lk, tasks] = await Promise.all([getLookups(), loadTasks({})]);
@@ -22,7 +22,7 @@ export default async function People() {
                 <thead><tr><th>Nhân viên</th><th>Đang giữ</th><th>Trễ</th></tr></thead>
                 <tbody>
                   {us.map((u) => {
-                    const L = open.filter((t) => t.assignee_id === u.id);
+                    const L = open.filter((t) => assigneesOf(t).includes(u.id));
                     const late = L.filter(isLate).length;
                     return (
                       <tr key={u.id}>

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getLookups } from "@/lib/data";
 import { fmtDate, isLate, todayVN } from "@/lib/format";
 import { loadTasks } from "@/lib/tasks";
-import { STATUSES, type Task } from "@/lib/types";
+import { assigneesOf, STATUSES, type Task } from "@/lib/types";
 
 function Track({ L }: { L: Task[] }) {
   const n = L.length || 1;
@@ -23,7 +23,7 @@ export default async function Dashboard() {
   const soon = open.filter((t) => t.due_date && t.due_date >= today && t.due_date <= wk);
   const review = open.filter((t) => t.status === "review");
   const done30 = tasks.filter((t) => t.status === "done");
-  const name = (id: string | null) => lk.people.find((p) => p.id === id)?.full_name ?? "Chưa giao";
+  const names = (t: Task) => assigneesOf(t).map((id) => lk.people.find((p) => p.id === id)?.full_name).filter(Boolean).join(", ") || "Chưa giao";
   const k: [string, number, string, string?][] = [
     ["Đang mở", open.length, "/"],
     ["Trễ hạn", late.length, "#late", "red"],
@@ -33,7 +33,7 @@ export default async function Dashboard() {
   ];
   const load = lk.people
     .filter((p) => p.active)
-    .map((p) => ({ p, n: open.filter((t) => t.assignee_id === p.id).length, l: late.filter((t) => t.assignee_id === p.id).length }))
+    .map((p) => ({ p, n: open.filter((t) => assigneesOf(t).includes(p.id)).length, l: late.filter((t) => assigneesOf(t).includes(p.id)).length }))
     .filter((x) => x.n)
     .sort((a, b) => b.n - a.n)
     .slice(0, 10);
@@ -77,7 +77,7 @@ export default async function Dashboard() {
             <table><tbody>
               {late.map((t) => (
                 <tr key={t.id}>
-                  <td><Link href={`/tasks/${t.id}`}>{t.title}</Link><div className="meta">{name(t.assignee_id)}</div></td>
+                  <td><Link href={`/tasks/${t.id}`}>{t.title}</Link><div className="meta">{names(t)}</div></td>
                   <td className="late">{fmtDate(t.due_date)}</td>
                 </tr>
               ))}
@@ -90,7 +90,7 @@ export default async function Dashboard() {
             <table><tbody>
               {review.map((t) => (
                 <tr key={t.id}>
-                  <td><Link href={`/tasks/${t.id}`}>{t.title}</Link><div className="meta">{name(t.assignee_id)}</div></td>
+                  <td><Link href={`/tasks/${t.id}`}>{t.title}</Link><div className="meta">{names(t)}</div></td>
                   <td>{fmtDate(t.due_date)}</td>
                 </tr>
               ))}
