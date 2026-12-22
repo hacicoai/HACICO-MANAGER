@@ -14,6 +14,7 @@ export default function TaskForm({
   groups,
   defaults,
   submitLabel,
+  selfId,
   onDone,
 }: {
   action: (f: FormData) => Promise<{ error?: string }>;
@@ -24,6 +25,8 @@ export default function TaskForm({
   groups?: TaskGroup[] | null; // null = chưa chạy SQL 010
   defaults?: Partial<Task>;
   submitLabel: string;
+  /** Tự tạo việc: người phụ trách luôn là người này, không hiện ô chọn người */
+  selfId?: string;
   /** Gọi khi lưu xong mà không chuyển trang */
   onDone?: (f: FormData) => void;
 }) {
@@ -109,7 +112,11 @@ export default function TaskForm({
           </select>
         </label>
       )}
-      <AssigneePicker people={active} value={who} onChange={pick} />
+      {selfId ? (
+        <input type="hidden" name="assignee_ids" value={selfId} />
+      ) : (
+        <AssigneePicker people={active} value={who} onChange={pick} />
+      )}
       <div className="two">
         <label>
           Ngày bắt đầu

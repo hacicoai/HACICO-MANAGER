@@ -5,7 +5,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { fmtDate, fmtShort, todayVN } from "@/lib/format";
 import { addDays, dayVN, entryHours, fmtHours, PERIODS, periodRange, sumHours, type TimeEntry } from "@/lib/timelog";
 import { hasTimelog, loadEntries, loadTaskEntries } from "@/lib/timelog-data";
-import type { Task } from "@/lib/types";
+import SelfTag from "@/components/SelfTag";
+import { selfMadeIds, type Task } from "@/lib/types";
 
 function Bar({ v, max, over }: { v: number; max: number; over?: boolean }) {
   return <div className="hbar"><i className={over ? "overh" : ""} style={{ width: `${max ? Math.min(100, (v / max) * 100) : 0}%` }} /></div>;
@@ -31,6 +32,7 @@ export default async function TimeStats({ searchParams }: { searchParams: Promis
   const admin = createAdminClient();
   const { data: tk } = taskIds.length ? await admin.from("tasks").select("*").in("id", taskIds) : { data: [] };
   const tasks = (tk ?? []) as Task[];
+  const selfMade = selfMadeIds(tasks, lk.people);
   // tổng giờ từ trước tới nay của các việc này (để so với giờ dự kiến)
   const allEnt = lead ? await loadTaskEntries(admin, taskIds) : await loadTaskEntries(supabase, taskIds);
   const task = (id: string) => tasks.find((t) => t.id === id);
@@ -144,7 +146,7 @@ export default async function TimeStats({ searchParams }: { searchParams: Promis
           <tbody>
             {byTask.map((x) => (
               <tr key={x.id}>
-                <td data-l="Công việc"><Link href={`/tasks/${x.id}`}>{x.t?.title ?? "Công việc"}</Link></td>
+                <td data-l="Công việc"><Link href={`/tasks/${x.id}`}>{x.t?.title ?? "Công việc"}</Link>{selfMade.includes(x.id) && <> <SelfTag /></>}</td>
                 <td data-l="Dự án">{projName(x.t?.project_id)}</td>
                 <td data-l="Giờ trong kỳ">{fmtHours(x.h)}</td>
                 <td data-l="Tổng / dự kiến" className={x.over ? "overh" : ""}>

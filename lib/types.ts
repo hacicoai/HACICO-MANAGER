@@ -54,6 +54,12 @@ export function assigneesOf(t: { assignee_id: string | null; assignee_ids?: stri
   return t.assignee_ids ?? (t.assignee_id ? [t.assignee_id] : []);
 }
 
+/** Các việc nhân viên tự tạo cho chính mình (không phải được giao): người tạo là nhân viên và đang phụ trách việc đó */
+export function selfMadeIds(tasks: Pick<Task, "id" | "created_by" | "assignee_id" | "assignee_ids">[], people: Pick<Profile, "id" | "role">[]): string[] {
+  const staff = new Set(people.filter((p) => p.role === "staff").map((p) => p.id));
+  return tasks.filter((t) => t.created_by && staff.has(t.created_by) && assigneesOf(t).includes(t.created_by)).map((t) => t.id);
+}
+
 export const STATUSES: { key: Status; label: string; color: string }[] = [
   { key: "todo", label: "Cần làm", color: "#9fb3ad" },
   { key: "doing", label: "Đang làm", color: "#2f7de1" },

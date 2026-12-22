@@ -7,7 +7,7 @@ import TaskTable from "@/components/TaskTable";
 import { getLookups, getMe } from "@/lib/data";
 import { getPins } from "@/lib/pins";
 import { loadTasks, type TaskFilter } from "@/lib/tasks";
-import type { Task } from "@/lib/types";
+import { selfMadeIds, type Task } from "@/lib/types";
 
 export default async function BoardPage({ searchParams }: { searchParams: Promise<TaskFilter & { view?: string }> }) {
   const f = await searchParams;
@@ -24,6 +24,8 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
   const pool: PinTask[] = pinIds
     ? [...(kanban ? tasks.filter((t) => pinIds.includes(t.id)) : tasks), ...extra].map(({ id, title, assignee_id, assignee_ids, project_id, due_date, status, progress }) => ({ id, title, assignee_id, assignee_ids, project_id, due_date, status, progress }))
     : [];
+  const selfMade = selfMadeIds([...tasks, ...extra], lk.people);
+  const staff = me.role === "staff";
   const viewHref = (v: string) => {
     const n = new URLSearchParams(Object.entries(f).filter(([k, x]) => k !== "view" && typeof x === "string" && x) as [string, string][]);
     if (v) n.set("view", v);
@@ -33,7 +35,10 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
     <PinScope task={pinIds}>
       <div className="head">
         <h1>Bảng công việc</h1>
-        <Link href="/tasks/new" className="btn lime">+ Giao việc mới</Link>
+        <div className="acts">
+          {staff && <Link href="/tasks/new?self=1" className="btn lime">+ Tự tạo việc</Link>}
+          <Link href="/tasks/new" className={staff ? "btn ghost" : "btn lime"}>+ Giao việc mới</Link>
+        </div>
       </div>
       <Filters
         meId={me.id}
@@ -45,23 +50,27 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
         <Link href={viewHref("")} className={kanban ? "btn ghost sm" : "btn sm"} aria-current={!kanban ? "true" : undefined}>Dạng bảng</Link>
         <Link href={viewHref("the")} className={kanban ? "btn sm" : "btn ghost sm"} aria-current={kanban ? "true" : undefined}>Dạng thẻ (kéo thả)</Link>
       </div>
-      <PinnedTasks pool={pool} people={people} projects={projects} />
+      <PinnedTasks pool={pool} people={people} projects={projects} selfMade={selfMade} />
       {kanban ? (
         <>
-          <Board tasks={tasks} people={people} projects={projects} />
+          <Board tasks={tasks} people={people} projects={projects} selfMade={selfMade} />
           <p style={{ color: "var(--mute)", fontSize: 13 }}>
             Kéo thả thẻ để đổi trạng thái (trên máy tính). Trên điện thoại, mở việc để đổi trạng thái. Cột Hoàn thành chỉ hiện việc xong trong 30 ngày qua.
           </p>
         </>
       ) : (
         <>
-          <TaskTable tasks={tasks} people={people} projects={projects} canPin={!!pinIds} />
+          <TaskTable tasks={tasks} people={people} projects={projects} selfMade={selfMade} canPin={!!pinIds} />
           {f.status !== "done" && (
             <p style={{ color: "var(--mute)", fontSize: 13 }}>Việc đã hoàn thành chỉ hiện những việc xong trong 30 ngày qua. Chọn trạng thái “Hoàn thành” để xem tất cả.</p>
           )}
         </>
       )}
-      <Link href="/tasks/new" className="btn fab" aria-label="Giao việc mới">+ Giao việc</Link>
+      {staff ? (
+        <Link href="/tasks/new?self=1" className="btn fab">+ Tự tạo việc</Link>
+      ) : (
+        <Link href="/tasks/new" className="btn fab" aria-label="Giao việc mới">+ Giao việc</Link>
+      )}
     </PinScope>
   );
 }

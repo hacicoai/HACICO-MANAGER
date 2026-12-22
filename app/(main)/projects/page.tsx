@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { AssignButton, AssignDone, AssignScope } from "@/components/AssignDialog";
+import { AssignButton, AssignDone, AssignScope, SelfButton } from "@/components/AssignDialog";
 import { PinButton, PinMove, PinScope, PinSorted } from "@/components/Pin";
 import ProjectPanel, { PanelToggle, ToggleAll } from "@/components/ProjectPanel";
+import SelfTag from "@/components/SelfTag";
 import StageBar from "@/components/StageBar";
 import TaskToggle from "@/components/TaskToggle";
 import TaskTree from "@/components/TaskTree";
@@ -10,7 +11,7 @@ import { fmtDate, isLate, stagePct, todayVN } from "@/lib/format";
 import { getGroups } from "@/lib/groups";
 import { getPins } from "@/lib/pins";
 import { loadTasks } from "@/lib/tasks";
-import { assigneesOf, STATUSES, type Task } from "@/lib/types";
+import { assigneesOf, selfMadeIds, STATUSES, type Task } from "@/lib/types";
 
 function Track({ L }: { L: Task[] }) {
   const n = L.length || 1;
@@ -29,6 +30,7 @@ export default async function Projects() {
   const [pinP, pinT, groups] = await Promise.all([getPins(supabase, "project"), getPins(supabase, "task"), getGroups(supabase)]);
   const lead = can("project.manage"); // sửa dự án, chuyển bước
   const editTasks = can("task.manage"); // sửa việc của người khác, quản lý nhóm việc
+  const selfMade = selfMadeIds(tasks, lk.people);
   const name = (id: string | null) => lk.people.find((p) => p.id === id)?.full_name;
   const wfName = (id: string | null) => lk.workflows.find((w) => w.id === id)?.name;
   // Danh sách dự án đã được lọc theo quyền xem (SQL 005): người có quyền xem mọi dự án thấy hết;
@@ -36,7 +38,7 @@ export default async function Projects() {
   const projects = lk.projects;
   return (
     <PinScope project={pinP} task={pinT}>
-    <AssignScope groups={groups} departments={lk.departments} people={lk.people} projects={projects} defaults={{ department_id: me.department_id, due_date: todayVN(7) }}>
+    <AssignScope meId={me.id} groups={groups} departments={lk.departments} people={lk.people} projects={projects} defaults={{ department_id: me.department_id, due_date: todayVN(7) }}>
       <div className="head">
         <h1>Dự án</h1>
         <div className="acts">
@@ -97,6 +99,7 @@ export default async function Projects() {
               keep={groups !== null && (canManage || groups.some((g) => g.project_id === p.id))}
               actions={
                 <>
+                  {me.role === "staff" && <SelfButton projectId={p.id} />}
                   <AssignButton projectId={p.id} />
                   <Link href={`/?project=${p.id}`} className="btn ghost sm">Xem trên bảng</Link>
                   {lead && <Link href={`/projects/${p.id}`} className="btn ghost sm">Sửa</Link>}
@@ -122,6 +125,7 @@ export default async function Projects() {
                       <>
                         {pinT && <PinButton kind="task" id={t.id} />}
                         <Link href={`/tasks/${t.id}`}>{t.title}</Link>
+                        {selfMade.includes(t.id) && <SelfTag />}
                       </>
                     ),
                     cells: (
