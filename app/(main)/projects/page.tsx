@@ -25,14 +25,15 @@ function Track({ L }: { L: Task[] }) {
 }
 
 export default async function Projects() {
-  const [{ me, supabase }, lk, tasks] = await Promise.all([getMe(), getLookups(), loadTasks({}, { allDone: true })]);
+  const [{ me, supabase, can }, lk, tasks] = await Promise.all([getMe(), getLookups(), loadTasks({}, { allDone: true })]);
   // Ghim của người đang xem (null = chưa chạy SQL 008, ẩn nút ghim)
   const [pinP, pinT, groups] = await Promise.all([getPins(supabase, "project"), getPins(supabase, "task"), getGroups(supabase)]);
+  const lead = can("project.manage"); // sửa dự án, chuyển bước
+  const editTasks = can("task.manage"); // sửa việc của người khác, quản lý nhóm việc
   const selfMade = selfMadeIds(tasks, lk.people);
-  const lead = me.role !== "staff";
   const name = (id: string | null) => lk.people.find((p) => p.id === id)?.full_name;
   const wfName = (id: string | null) => lk.workflows.find((w) => w.id === id)?.name;
-  // Danh sách dự án đã được lọc theo quyền xem (SQL 005): Quản trị thấy hết;
+  // Danh sách dự án đã được lọc theo quyền xem (SQL 005): người có quyền xem mọi dự án thấy hết;
   // người khác thấy dự án mình phụ trách / tạo / được cấp quyền xem / có việc của mình.
   const projects = lk.projects;
   return (
@@ -59,7 +60,7 @@ export default async function Projects() {
         const avg = L.length ? Math.round(L.reduce((a, t) => a + (t.status === "done" ? 100 : t.progress), 0) / L.length) : 0;
         const late = L.filter(isLate).length;
         const steps = p.workflow_id ? lk.stages.filter((s) => s.workflow_id === p.workflow_id) : [];
-        const canManage = lead || p.manager_id === me.id; // được tạo, sửa, xóa nhóm việc
+        const canManage = editTasks || p.manager_id === me.id; // được tạo, sửa, xóa nhóm việc
         const pct = steps.length ? stagePct(steps.length, steps.findIndex((s) => s.id === p.stage_id)) : avg;
         return { id: p.id, node: (
           <ProjectPanel id={p.id}>
@@ -98,7 +99,7 @@ export default async function Projects() {
               keep={groups !== null && (canManage || groups.some((g) => g.project_id === p.id))}
               actions={
                 <>
-                  {!lead && <SelfButton projectId={p.id} />}
+                  {me.role === "staff" && <SelfButton projectId={p.id} />}
                   <AssignButton projectId={p.id} />
                   <Link href={`/?project=${p.id}`} className="btn ghost sm">Xem trên bảng</Link>
                   {lead && <Link href={`/projects/${p.id}`} className="btn ghost sm">Sửa</Link>}
@@ -119,7 +120,7 @@ export default async function Projects() {
                     name: t.title,
                     done,
                     pct: tpct,
-                    canMove: lead || assigneesOf(t).includes(me.id) || t.created_by === me.id,
+                    canMove: editTasks || assigneesOf(t).includes(me.id) || t.created_by === me.id,
                     title: (
                       <>
                         {pinT && <PinButton kind="task" id={t.id} />}
@@ -152,7 +153,7 @@ export default async function Projects() {
         ) };
       })}
       />
-      {!projects.length && <p className="empty">{me.role === "admin" ? "Chưa có dự án nào." : "Bạn chưa được giao dự án nào."}</p>}
+      {!projects.length && <p className="empty">{can("project.view_all") ? "Chưa có dự án nào." : "Bạn chưa được giao dự án nào."}</p>}
     </AssignScope>
     </PinScope>
   );

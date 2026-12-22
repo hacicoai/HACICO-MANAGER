@@ -194,3 +194,11 @@ form.f .picker input[type=search]{margin-bottom:6px;padding:8px 10px;background:
 .notice-manage p{margin:4px 0}
 .check.notice-all{cursor:pointer;min-height:44px}
 .notice-all input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--g)}
+
+/* Phân quyền */
+.permset{border:1px solid var(--line);border-radius:8px;padding:4px 12px 8px;margin:0}
+.permset legend{font-weight:600;padding:0 6px}
+form.f .permset label.check{align-items:flex-start;padding:6px 0;cursor:pointer}
+.permset input[type=checkbox]{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--g)}
+.permset small{display:block;color:var(--mute);font-size:13px}
+form.f .daychk label{display:flex;font-size:14px;color:var(--ink);cursor:pointer}

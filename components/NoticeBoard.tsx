@@ -19,12 +19,14 @@ const TABS: { key: NoticeKind | ""; label: string }[] = [
 export default function NoticeBoard({
   initial,
   openId,
+  canPost,
   me,
   departments,
   people,
 }: {
   initial: NoticeData;
   openId?: string;
+  canPost: boolean;
   me: { id: string; role: Role };
   departments: Department[];
   people: Profile[];
@@ -75,13 +77,12 @@ export default function NoticeBoard({
     if (r.error) setErr(r.error);
     else if (r.data) setData(r.data);
   };
-  const lead = me.role !== "staff";
   const list = data.notices.filter((n) => !tab || n.kinds.includes(tab));
   return (
     <>
       <div className="head">
         <h1>Bảng thông báo</h1>
-        {lead && (
+        {canPost && (
           <div className="acts">
             <button type="button" className="btn ghost" onClick={() => setBox("groups")}>Nhóm nhận ({data.groups.length})</button>
             <button type="button" className="btn" onClick={() => { setMsg(""); setBox({ edit: null }); }}>+ Đăng thông báo</button>

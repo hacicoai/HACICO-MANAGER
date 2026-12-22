@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { cleanPerms, DEFAULT_PERMS, type Perm } from "@/lib/perms";
 import { DEFAULT_PROJECT_KINDS, type Department, type Profile, type Project, type ProjectKind, type Stage, type Workflow } from "@/lib/types";
 
 // cache(): trong một lần tải trang, layout và trang dùng chung kết quả, không gọi Supabase lặp lại
@@ -11,7 +12,10 @@ export const getMe = cache(async () => {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
-  const { data: me, error } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle<Profile>();
+  const [{ data: me, error }, granted] = await Promise.all([
+    supabase.from("profiles").select("*").eq("id", user.id).maybeSingle<Profile>(),
+    supabase.rpc("my_perms"),
+  ]);
   if (error) {
     console.error("Không đọc được hồ sơ:", error);
     await supabase.auth.signOut();
@@ -25,7 +29,12 @@ export const getMe = cache(async () => {
     await supabase.auth.signOut();
     redirect("/login?e=inactive");
   }
-  return { supabase, me, email: user.email ?? "" };
+  // Chưa chạy SQL 012 (chưa có hàm my_perms): dùng quyền theo chức vụ như trước. Lỗi khác thì không cấp quyền nào.
+  const noSql = granted.error?.code === "PGRST202";
+  if (granted.error && !noSql) console.error("Không đọc được quyền:", granted.error);
+  const perms = me.role === "admin" || noSql ? DEFAULT_PERMS[me.role] : cleanPerms((granted.data as string[] | null) ?? []);
+  const can = (p: Perm) => perms.includes(p);
+  return { supabase, me, can, email: user.email ?? "" };
 });
 
 export const getLookups = cache(async () => {

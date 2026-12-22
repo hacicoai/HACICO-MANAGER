@@ -8,7 +8,7 @@ import { RunningStrip } from "@/components/TimerButton";
 import { getRunning } from "@/lib/timelog-data";
 
 export default async function MainLayout({ children }: { children: React.ReactNode }) {
-  const { supabase, me } = await getMe();
+  const { supabase, me, can } = await getMe();
   const [{ count }, running, notices] = await Promise.all([
     supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", me.id).is("read_at", null),
     getRunning(supabase, me.id),
@@ -22,7 +22,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
     { href: "/time", label: "Giờ làm" },
     { href: "/people", label: "Nhân sự" },
     { href: "/dashboard", label: "Tổng quan" },
-    ...(me.role === "admin" ? [{ href: "/admin", label: "Quản trị" }] : []),
+    ...(can("people.manage") || can("catalog.manage") ? [{ href: "/admin", label: "Quản trị" }] : []),
   ];
   return (
     <>
