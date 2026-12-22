@@ -266,7 +266,6 @@ export async function createProject(f: FormData) {
   if (error) throw new Error(error.message);
   await saveViewers(supabase, data.id, f);
   revalidatePath("/", "layout");
-  redirect("/projects");
 }
 // Lưu danh sách "Người được xem dự án này" (bỏ qua nếu chưa chạy SQL 005)
 async function saveViewers(supabase: Awaited<ReturnType<typeof requireLead>>["supabase"], projectId: string, f: FormData) {
@@ -281,7 +280,6 @@ export async function updateProject(id: string, f: FormData) {
   if (error) throw new Error(error.message);
   await saveViewers(supabase, id, f);
   revalidatePath("/", "layout");
-  redirect("/projects");
 }
 export async function setProjectStage(id: string, stageId: string) {
   const { supabase, me } = await requireLead();
