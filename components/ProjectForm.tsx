@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import type { Profile, Project, ProjectKind, Stage, Workflow } from "@/lib/types";
 
 export default function ProjectForm({
@@ -12,7 +12,7 @@ export default function ProjectForm({
   viewers = [],
   submitLabel,
 }: {
-  action: (f: FormData) => void | Promise<void>;
+  action: (f: FormData) => Promise<void>;
   p?: Project;
   stages: Stage[];
   workflows: Workflow[];
@@ -28,8 +28,29 @@ export default function ProjectForm({
     setWf(id);
     setStage(stages.find((s) => s.workflow_id === id)?.id ?? "");
   };
+  // Khóa nút ngay khi bấm (saving chặn cả bấm đúp trước khi kịp vẽ lại), để không tạo ra nhiều dự án giống nhau.
+  // Lưu xong thì tải hẳn trang Dự án: redirect() trong server action hay làm trang đứng yên ở biểu mẫu.
+  const saving = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (saving.current) return;
+    saving.current = true;
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    setError("");
+    try {
+      await action(f);
+      window.location.assign("/projects");
+    } catch {
+      saving.current = false;
+      setBusy(false);
+      setError("Có lỗi khi lưu. Hãy xem lại danh sách dự án trước khi bấm lưu lần nữa.");
+    }
+  };
   return (
-    <form action={action} className="f panel">
+    <form onSubmit={submit} className="f panel">
       <label>Tên dự án *<input name="name" defaultValue={p?.name} required /></label>
       <div className="two">
         <label>Chủ đầu tư / khách hàng<input name="client" defaultValue={p?.client} /></label>
@@ -81,7 +102,8 @@ export default function ProjectForm({
           ))}
         </div>
       </fieldset>
-      <div className="acts"><button className="btn">{submitLabel}</button></div>
+      {error && <p className="late" role="alert">{error}</p>}
+      <div className="acts"><button className="btn" disabled={busy}>{busy ? "Đang lưu…" : submitLabel}</button></div>
     </form>
   );
 }
