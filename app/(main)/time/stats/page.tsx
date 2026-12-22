@@ -34,7 +34,7 @@ export default async function TimeStats({ searchParams }: { searchParams: Promis
   // tổng giờ từ trước tới nay của các việc này (để so với giờ dự kiến)
   const allEnt = lead ? await loadTaskEntries(admin, taskIds) : await loadTaskEntries(supabase, taskIds);
   const task = (id: string) => tasks.find((t) => t.id === id);
-  const projName = (id: string | null | undefined) => lk.projects.find((p) => p.id === id)?.name ?? "(Không thuộc công trình)";
+  const projName = (id: string | null | undefined) => lk.projects.find((p) => p.id === id)?.name ?? "(Không thuộc dự án)";
 
   const total = sumHours(entries);
   const byPerson = people
@@ -119,13 +119,13 @@ export default async function TimeStats({ searchParams }: { searchParams: Promis
           </table>
         </section>
         <section className="panel">
-          <h2>Theo công trình</h2>
+          <h2>Theo dự án</h2>
           <table className="stack">
-            <thead><tr><th>Công trình</th><th>Số giờ</th><th>Số người</th><th style={{ width: "30%" }}></th></tr></thead>
+            <thead><tr><th>Dự án</th><th>Số giờ</th><th>Số người</th><th style={{ width: "30%" }}></th></tr></thead>
             <tbody>
               {byProject.map(([pid, v]) => (
                 <tr key={pid || "none"}>
-                  <td data-l="Công trình">{pid ? <Link href={`/projects#${pid}`}>{projName(pid)}</Link> : projName(null)}</td>
+                  <td data-l="Dự án">{pid ? <Link href={`/projects#${pid}`}>{projName(pid)}</Link> : projName(null)}</td>
                   <td data-l="Số giờ"><b>{fmtHours(v.h)}</b></td>
                   <td data-l="Số người">{v.users.size}</td>
                   <td data-l=""><Bar v={v.h} max={maxJ} /></td>
@@ -140,12 +140,12 @@ export default async function TimeStats({ searchParams }: { searchParams: Promis
       <section className="panel">
         <h2>Theo công việc</h2>
         <table className="stack">
-          <thead><tr><th>Công việc</th><th>Công trình</th><th>Giờ trong kỳ</th><th>Tổng đã ghi / dự kiến</th><th></th></tr></thead>
+          <thead><tr><th>Công việc</th><th>Dự án</th><th>Giờ trong kỳ</th><th>Tổng đã ghi / dự kiến</th><th></th></tr></thead>
           <tbody>
             {byTask.map((x) => (
               <tr key={x.id}>
                 <td data-l="Công việc"><Link href={`/tasks/${x.id}`}>{x.t?.title ?? "Công việc"}</Link></td>
-                <td data-l="Công trình">{projName(x.t?.project_id)}</td>
+                <td data-l="Dự án">{projName(x.t?.project_id)}</td>
                 <td data-l="Giờ trong kỳ">{fmtHours(x.h)}</td>
                 <td data-l="Tổng / dự kiến" className={x.over ? "overh" : ""}>
                   {fmtHours(x.all)} / {x.est != null ? fmtHours(x.est) : "chưa đặt"}

@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { usePins } from "@/components/Pin";
 
-// Ẩn/hiện thông tin của một công trình. Khi thu gọn chỉ còn tên, % hoàn thành
+// Ẩn/hiện thông tin của một dự án. Khi thu gọn chỉ còn tên, % hoàn thành
 // và các bước quy trình (phần có class "detail" bị ẩn). Nhớ lựa chọn trên máy này.
 const EVT = "hacico:gon-tat-ca";
 const keyOf = (id: string) => `hacico:gon-ct:${id}`;
@@ -33,13 +33,13 @@ export default function ProjectPanel({ id, children }: { id: string; children: R
 export function PanelToggle() {
   const { compact, toggle } = useContext(Ctx);
   return (
-    <button type="button" className="btn ghost sm" onClick={toggle} aria-expanded={!compact} title={compact ? "Hiện đầy đủ thông tin công trình" : "Chỉ để tên, % hoàn thành và các bước"}>
+    <button type="button" className="btn ghost sm" onClick={toggle} aria-expanded={!compact} title={compact ? "Hiện đầy đủ thông tin dự án" : "Chỉ để tên, % hoàn thành và các bước"}>
       {compact ? "▸ Hiện thông tin" : "▾ Ẩn thông tin"}
     </button>
   );
 }
 
-// Nút thu gọn / mở rộng mọi công trình trên trang cùng lúc.
+// Nút thu gọn / mở rộng mọi dự án trên trang cùng lúc.
 export function ToggleAll({ ids }: { ids: string[] }) {
   const set = (v: boolean) => {
     ids.forEach((id) => (v ? localStorage.setItem(keyOf(id), "1") : localStorage.removeItem(keyOf(id))));

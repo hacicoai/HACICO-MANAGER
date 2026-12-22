@@ -16,7 +16,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
   ]);
   const links = [
     { href: "/", label: "Công việc" },
-    { href: "/projects", label: "Công trình" },
+    { href: "/projects", label: "Dự án" },
     { href: "/notices", label: "Bảng thông báo", badge: (notices.data as number | null) ?? 0 },
     { href: "/attendance", label: "Chấm công" },
     { href: "/time", label: "Giờ làm" },

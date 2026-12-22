@@ -8,8 +8,8 @@ export default async function NewProject() {
   if (me.role === "staff") redirect("/projects");
   return (
     <>
-      <div className="head"><h1>Thêm công trình</h1></div>
-      <ProjectForm action={createProject} stages={lk.stages} workflows={lk.workflows} kinds={lk.kinds} people={lk.people} submitLabel="Tạo công trình" />
+      <div className="head"><h1>Thêm dự án</h1></div>
+      <ProjectForm action={createProject} stages={lk.stages} workflows={lk.workflows} kinds={lk.kinds} people={lk.people} submitLabel="Tạo dự án" />
     </>
   );
 }

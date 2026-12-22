@@ -49,7 +49,7 @@ export function PinButton({ kind, id, label }: { kind: Kind; id: string; label?:
   const ctx = useContext(PinCtx);
   if (!ctx) return null;
   const pinned = ctx.pins[kind].includes(id);
-  const what = kind === "project" ? "công trình" : "việc";
+  const what = kind === "project" ? "dự án" : "việc";
   return (
     <button
       type="button"

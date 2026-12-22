@@ -6,10 +6,10 @@ Dùng được trên máy tính và điện thoại (cài lên màn hình chính
 ## Tính năng
 
 - **Bảng công việc** 4 cột: Cần làm, Đang làm, Chờ duyệt, Hoàn thành. Kéo thả trên máy tính, bấm nút trên điện thoại.
-- **Giao việc**: công trình, phòng ban, một hoặc nhiều người phụ trách, hạn, ưu tiên, % tiến độ, việc lặp lại hằng tháng (bảo trì định kỳ).
+- **Giao việc**: dự án, phòng ban, một hoặc nhiều người phụ trách, hạn, ưu tiên, % tiến độ, việc lặp lại hằng tháng (bảo trì định kỳ).
 - **Trao đổi** trong từng việc, **ảnh hiện trường và tài liệu** đính kèm.
-- **Công trình** đi theo quy trình (Khảo sát → … → Nghiệm thu PCCC → Bàn giao → Bảo trì), xem tiến độ và việc trễ.
-- **Nhóm việc dạng cây** trong mỗi công trình: nhóm lồng trong nhóm, mỗi nhóm tự tính số việc xong và % hoàn thành.
+- **Dự án** đi theo quy trình (Khảo sát → … → Nghiệm thu PCCC → Bàn giao → Bảo trì), xem tiến độ và việc trễ.
+- **Nhóm việc dạng cây** trong mỗi dự án: nhóm lồng trong nhóm, mỗi nhóm tự tính số việc xong và % hoàn thành.
 - **Nhân sự**: mỗi người đang giữ bao nhiêu việc, bao nhiêu việc trễ.
 - **Chấm công**: bấm Vào ca / Ra ca trên điện thoại, app ghi giờ máy chủ và vị trí GPS, tự tính công, đi muộn, về sớm; Giám đốc và trưởng phòng xem bảng công tháng, tải file Excel.
 - **Tổng quan**: việc đang mở, trễ hạn, sắp đến hạn, chờ duyệt, khối lượng theo phòng ban.

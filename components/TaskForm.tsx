@@ -72,7 +72,7 @@ export default function TaskForm({
       </label>
       <div className="two">
         <label>
-          Công trình
+          Dự án
           <select
             name="project_id"
             value={project}
@@ -81,7 +81,7 @@ export default function TaskForm({
               setGroup("");
             }}
           >
-            <option value="">(Không thuộc công trình)</option>
+            <option value="">(Không thuộc dự án)</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
@@ -100,7 +100,7 @@ export default function TaskForm({
       {groups && tree.length === 0 && <input type="hidden" name="group_id" value="" />}
       {tree.length > 0 && (
         <label>
-          Nhóm việc trong công trình
+          Nhóm việc trong dự án
           <select name="group_id" value={group} onChange={(e) => setGroup(e.target.value)}>
             <option value="">(Chưa vào nhóm)</option>
             {tree.map(({ g, depth }) => (

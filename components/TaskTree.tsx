@@ -3,6 +3,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { createTaskGroup, deleteTaskGroup, moveTaskGroup, renameTaskGroup, setTaskGroupOrder, setTasksGroup } from "@/app/actions";
 import { useAssign } from "@/components/AssignDialog";
 import { usePins } from "@/components/Pin";
+import { InTaskBar } from "@/components/TaskToggle";
 import { childrenOf, flatten, indentName, subtree, type TaskGroup } from "@/lib/groups";
 
 export type TreeTask = {
@@ -38,7 +39,7 @@ function NameForm({ initial = "", label, busy, onSave, onCancel }: { initial?: s
   );
 }
 
-// Danh sách việc của một công trình, xếp theo cây nhóm (nhóm trong nhóm).
+// Danh sách việc của một dự án, xếp theo cây nhóm (nhóm trong nhóm).
 // groups = null: chưa chạy SQL 010, hiện danh sách phẳng như cũ.
 export default function TaskTree({ projectId, groups: groups0, tasks, canManage, head }: { projectId: string; groups: TaskGroup[] | null; tasks: TreeTask[]; canManage: boolean; head: ReactNode }) {
   const enabled = groups0 !== null;
@@ -246,7 +247,7 @@ export default function TaskTree({ projectId, groups: groups0, tasks, canManage,
   return (
     <>
       {enabled && (canManage || groups.length > 0) && (
-        <div className="acts" style={{ marginTop: 10 }}>
+        <InTaskBar>
           {canManage && <button type="button" className="btn ghost sm" onClick={() => setEdit({ mode: "new", parent: null })}>+ Thêm nhóm việc</button>}
           {movable && !picking && <button type="button" className="btn ghost sm" onClick={() => setPicking(true)}>☑ Chọn việc để nhóm</button>}
           {groups.length > 0 && (
@@ -255,7 +256,7 @@ export default function TaskTree({ projectId, groups: groups0, tasks, canManage,
               <button type="button" className="btn ghost sm" onClick={() => setClosed([])}>Mở hết nhóm</button>
             </>
           )}
-        </div>
+        </InTaskBar>
       )}
       {edit?.mode === "new" && edit.parent === null && <NameForm label="Thêm nhóm" busy={busy} onSave={(n) => add(null, n)} onCancel={() => setEdit(null)} />}
       {picking && (
