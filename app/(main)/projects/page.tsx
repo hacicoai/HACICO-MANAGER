@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AssignButton, AssignDone, AssignScope, SelfButton } from "@/components/AssignDialog";
+import DeleteProject from "@/components/DeleteProject";
 import { PinButton, PinMove, PinScope, PinSorted } from "@/components/Pin";
 import ProjectPanel, { PanelToggle, ToggleAll } from "@/components/ProjectPanel";
 import SelfTag from "@/components/SelfTag";
@@ -7,7 +8,7 @@ import StageBar from "@/components/StageBar";
 import TaskToggle from "@/components/TaskToggle";
 import TaskTree from "@/components/TaskTree";
 import { getLookups, getMe } from "@/lib/data";
-import { fmtDate, isLate, stagePct, todayVN } from "@/lib/format";
+import { fmtDate, fmtDateTime, isLate, stagePct, todayVN } from "@/lib/format";
 import { getGroups } from "@/lib/groups";
 import { getPins } from "@/lib/pins";
 import { loadTasks } from "@/lib/tasks";
@@ -103,6 +104,9 @@ export default async function Projects() {
                   <AssignButton projectId={p.id} />
                   <Link href={`/?project=${p.id}`} className="btn ghost sm">Xem trên bảng</Link>
                   {lead && <Link href={`/projects/${p.id}`} className="btn ghost sm">Sửa</Link>}
+                  {me.role === "admin" && (
+                    <DeleteProject id={p.id} name={p.name} created={fmtDateTime(p.created_at)} tasks={L.length} groups={groups?.filter((g) => g.project_id === p.id).length ?? 0} />
+                  )}
                 </>
               }
             >

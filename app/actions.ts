@@ -297,6 +297,23 @@ export async function archiveProject(id: string) {
   redirect("/projects");
 }
 
+/** Xóa hẳn dự án: chỉ Quản trị, và chỉ khi dự án không còn việc nào (xóa dự án có việc sẽ làm các việc đó mất tên dự án) */
+export async function deleteProject(id: string): Promise<{ error?: string }> {
+  const { supabase, me } = await getMe();
+  if (me.role !== "admin") return { error: "Chỉ Quản trị mới xóa được dự án." };
+  const { count, error: countError } = await supabase.from("tasks").select("id", { count: "exact", head: true }).eq("project_id", id);
+  if (countError || count === null) return { error: "Chưa kiểm tra được công việc của dự án nên chưa xóa. Hãy thử lại." };
+  if (count) return { error: `Dự án đang có ${count} việc nên chưa xóa được. Tải lại trang để xem các việc đó.` };
+  const { data, error } = await supabase.from("projects").delete().eq("id", id).select("id");
+  if (error) {
+    console.error("Không xóa được dự án:", error);
+    return { error: "Có lỗi khi xóa, dự án vẫn còn. Hãy thử lại." };
+  }
+  if (!data.length) return { error: "Không xóa được: dự án có thể đã bị xóa trước đó. Tải lại trang để xem danh sách mới nhất." };
+  revalidatePath("/", "layout");
+  return {};
+}
+
 // ---------- Quản trị ----------
 export async function createEmployee(_: unknown, f: FormData) {
   const { me, can } = await getMe();

@@ -9,7 +9,7 @@ Dùng được trên máy tính và điện thoại (cài lên màn hình chính
 - **Giao việc**: dự án, phòng ban, một hoặc nhiều người phụ trách, hạn, ưu tiên, % tiến độ, việc lặp lại hằng tháng (bảo trì định kỳ).
 - **Tự tạo việc**: nhân viên tự thêm việc cho mình và làm ngay, việc mang ký hiệu **✎ Tự tạo** để quản trị phân biệt với việc được giao.
 - **Trao đổi** trong từng việc, **ảnh hiện trường và tài liệu** đính kèm.
-- **Dự án** đi theo quy trình (Khảo sát → … → Nghiệm thu PCCC → Bàn giao → Bảo trì), xem tiến độ và việc trễ.
+- **Dự án** đi theo quy trình (Khảo sát → … → Nghiệm thu PCCC → Bàn giao → Bảo trì), xem tiến độ và việc trễ. Quản trị xóa hẳn được dự án không còn việc nào (VD dự án tạo trùng); dự án đã có việc thì lưu trữ.
 - **Nhóm việc dạng cây** trong mỗi dự án: nhóm lồng trong nhóm, mỗi nhóm tự tính số việc xong và % hoàn thành.
 - **Nhân sự**: mỗi người đang giữ bao nhiêu việc, bao nhiêu việc trễ.
 - **Chấm công**: bấm Vào ca / Ra ca trên điện thoại, app ghi giờ máy chủ và vị trí GPS, tự tính công, đi muộn, về sớm; Giám đốc và trưởng phòng xem bảng công tháng, tải file Excel.
