@@ -26,6 +26,7 @@ export type Project = {
   manager_id: string | null;
   end_date: string | null;
   archived: boolean;
+  created_at: string;
 };
 export type Task = {
   id: string;
