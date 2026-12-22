@@ -1,13 +1,14 @@
 "use client";
 import Link from "next/link";
 import { PinButton, PinMove, usePins } from "@/components/Pin";
+import SelfTag from "@/components/SelfTag";
 import { fmtDate, isLate } from "@/lib/format";
 import { assigneesOf, STATUSES, type Task } from "@/lib/types";
 
 export type PinTask = Pick<Task, "id" | "title" | "assignee_id" | "assignee_ids" | "project_id" | "due_date" | "status" | "progress">;
 
 // Danh sách việc đã ghim, hiện trên cùng bảng công việc; ↑ ↓ để xếp ưu tiên.
-export default function PinnedTasks({ pool, people, projects }: { pool: PinTask[]; people: Record<string, string>; projects: Record<string, string> }) {
+export default function PinnedTasks({ pool, people, projects, selfMade }: { pool: PinTask[]; people: Record<string, string>; projects: Record<string, string>; selfMade: string[] }) {
   const ids = usePins("task");
   const tasks = ids.map((id) => pool.find((t) => t.id === id)).filter((t): t is PinTask => !!t);
   if (!tasks.length) return null;
@@ -32,6 +33,7 @@ export default function PinnedTasks({ pool, people, projects }: { pool: PinTask[
                   <span className="ttl">
                     <PinButton kind="task" id={t.id} />
                     <Link href={`/tasks/${t.id}`}>{t.title}</Link>
+                    {selfMade.includes(t.id) && <SelfTag />}
                   </span>
                 </td>
                 <td data-l="Thực hiện">{assigneesOf(t).map((id) => people[id]).filter(Boolean).join(", ") || "—"}</td>

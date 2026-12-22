@@ -6,7 +6,7 @@ import { fmtDate, fmtDateTime, initials, todayVN } from "@/lib/format";
 import { addDays, dayVN, entryHours, fmtHours, sumHours, type DailyReport, type ReportComment, type TimeEntry } from "@/lib/timelog";
 import { hasTimelog, loadEntries } from "@/lib/timelog-data";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { Profile } from "@/lib/types";
+import { selfMadeIds, type Profile, type Task } from "@/lib/types";
 
 const WD = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"];
 const wdName = (d: string) => WD[new Date(`${d}T00:00:00Z`).getUTCDay()];
@@ -36,7 +36,8 @@ export default async function DailyReports({ searchParams }: { searchParams: Pro
     : { data: [] };
   const comments = (cm ?? []) as ReportComment[];
   const taskIds = [...new Set(entries.map((e) => e.task_id))];
-  const { data: tk } = taskIds.length ? await createAdminClient().from("tasks").select("id, title").in("id", taskIds) : { data: [] };
+  const { data: tk } = taskIds.length ? await createAdminClient().from("tasks").select("*").in("id", taskIds) : { data: [] };
+  const selfMade = selfMadeIds((tk ?? []) as Task[], lk.people);
   const title = (id: string) => (tk ?? []).find((t) => t.id === id)?.title ?? "Công việc";
   const name = (uid: string | null) => lk.people.find((p) => p.id === uid)?.full_name ?? "—";
 
@@ -65,7 +66,7 @@ export default async function DailyReports({ searchParams }: { searchParams: Pro
           <div className="meta">
             {[...byTask].map(([id, h]) => (
               <Link key={id} href={`/tasks/${id}`} className="tag" style={{ textDecoration: "none" }}>
-                {title(id)}: {fmtHours(h)} giờ
+                {title(id)}: {fmtHours(h)} giờ{selfMade.includes(id) ? " · ✎ Tự tạo" : ""}
               </Link>
             ))}
           </div>

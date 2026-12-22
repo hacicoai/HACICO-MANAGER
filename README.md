@@ -7,6 +7,7 @@ Dùng được trên máy tính và điện thoại (cài lên màn hình chính
 
 - **Bảng công việc** 4 cột: Cần làm, Đang làm, Chờ duyệt, Hoàn thành. Kéo thả trên máy tính, bấm nút trên điện thoại.
 - **Giao việc**: dự án, phòng ban, một hoặc nhiều người phụ trách, hạn, ưu tiên, % tiến độ, việc lặp lại hằng tháng (bảo trì định kỳ).
+- **Tự tạo việc**: nhân viên tự thêm việc cho mình và làm ngay, việc mang ký hiệu **✎ Tự tạo** để quản trị phân biệt với việc được giao.
 - **Trao đổi** trong từng việc, **ảnh hiện trường và tài liệu** đính kèm.
 - **Dự án** đi theo quy trình (Khảo sát → … → Nghiệm thu PCCC → Bàn giao → Bảo trì), xem tiến độ và việc trễ.
 - **Nhóm việc dạng cây** trong mỗi dự án: nhóm lồng trong nhóm, mỗi nhóm tự tính số việc xong và % hoàn thành.

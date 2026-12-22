@@ -8,10 +8,12 @@ export default function Board({
   tasks,
   people,
   projects,
+  selfMade,
 }: {
   tasks: Task[];
   people: Record<string, string>;
   projects: Record<string, string>;
+  selfMade: string[];
 }) {
   const [list, move] = useOptimistic(tasks, (cur, m: { id: string; status: Status }) =>
     cur.map((t) => (t.id === m.id ? { ...t, status: m.status } : t))
@@ -55,6 +57,7 @@ export default function Board({
                 t={t}
                 assignees={assigneesOf(t).map((id) => people[id]).filter(Boolean)}
                 project={t.project_id ? projects[t.project_id] : undefined}
+                selfMade={selfMade.includes(t.id)}
                 draggable
                 onDragStart={(e) => e.dataTransfer.setData("text/task", t.id)}
               />

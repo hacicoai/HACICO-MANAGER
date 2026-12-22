@@ -4,13 +4,14 @@ import { getLookups, getMe } from "@/lib/data";
 import { getGroups } from "@/lib/groups";
 import { todayVN } from "@/lib/format";
 
-export default async function NewTask({ searchParams }: { searchParams: Promise<{ project?: string; group?: string }> }) {
-  const { project, group } = await searchParams;
+export default async function NewTask({ searchParams }: { searchParams: Promise<{ project?: string; group?: string; self?: string }> }) {
+  const { project, group, self } = await searchParams;
   const [{ me, supabase }, lk] = await Promise.all([getMe(), getLookups()]);
   const groups = await getGroups(supabase);
   return (
     <>
-      <div className="head"><h1>Giao việc mới</h1></div>
+      <div className="head"><h1>{self ? "Tự tạo việc" : "Giao việc mới"}</h1></div>
+      {self && <p className="msg">Việc này do bạn làm, không cần chờ duyệt. Quản trị sẽ thấy ký hiệu “Tự tạo” cạnh tên việc.</p>}
       <TaskForm
         action={createTask}
         departments={lk.departments}
@@ -18,7 +19,8 @@ export default async function NewTask({ searchParams }: { searchParams: Promise<
         projects={lk.projects}
         groups={groups}
         defaults={{ project_id: project ?? null, group_id: group ?? null, department_id: me.department_id, due_date: todayVN(7) }}
-        submitLabel="Giao việc"
+        selfId={self ? me.id : undefined}
+        submitLabel={self ? "Tạo việc" : "Giao việc"}
       />
     </>
   );

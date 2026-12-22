@@ -9,7 +9,7 @@ import type { Department, Profile, Project, Task } from "@/lib/types";
 // Giao việc ngay trên trang Dự án: bấm nút thì mở hộp nhập, giao xong
 // hộp đóng lại và người dùng vẫn ở nguyên chỗ đang xem.
 type Into = { id: string; groups: TaskGroup[] }; // giao thẳng vào một nhóm việc
-const Ctx = createContext<{ open: (projectId: string, into?: Into) => void; done: { projectId: string; text: string } | null }>({ open: () => {}, done: null });
+const Ctx = createContext<{ open: (projectId: string, into?: Into, self?: boolean) => void; done: { projectId: string; text: string } | null }>({ open: () => {}, done: null });
 
 export function AssignScope({
   departments,
@@ -17,6 +17,7 @@ export function AssignScope({
   projects,
   groups,
   defaults,
+  meId,
   children,
 }: {
   departments: Department[];
@@ -24,12 +25,14 @@ export function AssignScope({
   projects: Project[];
   groups: TaskGroup[] | null; // null = chưa chạy SQL 010
   defaults: Partial<Task>;
+  meId: string;
   children: ReactNode;
 }) {
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [into, setInto] = useState<Into | undefined>();
+  const [self, setSelf] = useState(false); // tự tạo việc cho mình
   const [done, setDone] = useState<{ projectId: string; text: string } | null>(null);
   useEffect(() => {
     if (!projectId) return;
@@ -48,18 +51,19 @@ export function AssignScope({
     }, 400);
     return () => clearInterval(timer);
   }, [done]);
-  const open = (id: string, into?: Into) => {
+  const open = (id: string, into?: Into, self = false) => {
     setDone(null);
     setInto(into);
+    setSelf(self);
     setProjectId(id);
   };
   return (
     <Ctx.Provider value={{ open, done }}>
       {children}
       {projectId && (
-        <dialog ref={ref} className="dlg" aria-label="Giao việc cho dự án" onClose={() => setProjectId(null)}>
+        <dialog ref={ref} className="dlg" aria-label={self ? "Tự tạo việc trong dự án" : "Giao việc cho dự án"} onClose={() => setProjectId(null)}>
           <div className="head">
-            <h2>Giao việc: {projects.find((p) => p.id === projectId)?.name}</h2>
+            <h2>{self ? "Tự tạo việc" : "Giao việc"}: {projects.find((p) => p.id === projectId)?.name}</h2>
             <button type="button" className="btn ghost sm" onClick={() => ref.current?.close()}>✕ Đóng</button>
           </div>
           <TaskForm
@@ -69,10 +73,11 @@ export function AssignScope({
             projects={projects}
             groups={into?.groups ? [...into.groups, ...(groups ?? []).filter((g) => g.project_id !== projectId)] : groups}
             defaults={{ ...defaults, project_id: projectId, group_id: into?.id ?? null }}
-            submitLabel="Giao việc"
+            selfId={self ? meId : undefined}
+            submitLabel={self ? "Tạo việc" : "Giao việc"}
             onDone={(f) => {
               const names = f.getAll("assignee_ids").map((id) => people.find((p) => p.id === id)?.full_name).filter(Boolean);
-              setDone({ projectId, text: `Đã giao việc “${f.get("title")}”${names.length ? ` cho ${names.join(", ")}` : ""}.` });
+              setDone({ projectId, text: self ? `Đã tạo việc “${f.get("title")}” cho bạn.` : `Đã giao việc “${f.get("title")}”${names.length ? ` cho ${names.join(", ")}` : ""}.` });
               setProjectId(null);
               router.refresh();
             }}
@@ -89,6 +94,11 @@ export const useAssign = () => useContext(Ctx).open;
 export function AssignButton({ projectId }: { projectId: string }) {
   const { open } = useContext(Ctx);
   return <button type="button" className="btn ghost sm" onClick={() => open(projectId)}>+ Giao việc</button>;
+}
+
+export function SelfButton({ projectId }: { projectId: string }) {
+  const { open } = useContext(Ctx);
+  return <button type="button" className="btn ghost sm" onClick={() => open(projectId, undefined, true)}>+ Tự tạo việc</button>;
 }
 
 /** Dòng báo "Đã giao việc…" hiện trong đúng dự án vừa giao */

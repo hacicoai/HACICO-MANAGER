@@ -66,7 +66,10 @@ export default async function TimeToday() {
 
       <div className="grid2">
         <section className="panel">
-          <h2>Việc của tôi ({tasks.length})</h2>
+          <div className="head" style={{ marginBottom: 8 }}>
+            <h2 style={{ margin: 0 }}>Việc của tôi ({tasks.length})</h2>
+            {me.role === "staff" && <Link href="/tasks/new?self=1" className="btn ghost sm">+ Tự tạo việc</Link>}
+          </div>
           {tasks.map((t) => {
             const total = sumHours(allEntries.filter((e) => e.task_id === t.id));
             const est = t.estimate_hours != null ? Number(t.estimate_hours) : null;
