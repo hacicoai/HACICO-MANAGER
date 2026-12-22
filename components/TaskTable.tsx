@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { PinButton } from "@/components/Pin";
+import SelfTag from "@/components/SelfTag";
 import { fmtDate, isLate } from "@/lib/format";
 import { assigneesOf, STATUSES, type Task } from "@/lib/types";
 
@@ -17,7 +18,7 @@ const COLS: { key: Key; label: string }[] = [
 ];
 const pctOf = (t: Task) => (t.status === "done" ? 100 : t.progress ?? 0);
 
-export default function TaskTable({ tasks, people, projects, canPin }: { tasks: Task[]; people: Record<string, string>; projects: Record<string, string>; canPin?: boolean }) {
+export default function TaskTable({ tasks, people, projects, selfMade, canPin }: { tasks: Task[]; people: Record<string, string>; projects: Record<string, string>; selfMade: string[]; canPin?: boolean }) {
   const namesOf = (t: Task) => assigneesOf(t).map((id) => people[id]).filter(Boolean).join(", ");
   const [sort, setSort] = useState<{ key: Key; dir: 1 | -1 } | null>(null);
   const rows = useMemo(() => {
@@ -92,6 +93,7 @@ export default function TaskTable({ tasks, people, projects, canPin }: { tasks: 
                   <span className="ttl">
                     {canPin && <PinButton kind="task" id={t.id} />}
                     <Link href={`/tasks/${t.id}`}>{t.title}</Link>
+                    {selfMade.includes(t.id) && <SelfTag />}
                   </span>
                 </td>
                 <td data-l="Thực hiện">{namesOf(t) || "—"}</td>

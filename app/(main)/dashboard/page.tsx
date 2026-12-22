@@ -1,8 +1,9 @@
 import Link from "next/link";
+import SelfTag from "@/components/SelfTag";
 import { getLookups } from "@/lib/data";
 import { fmtDate, isLate, todayVN } from "@/lib/format";
 import { loadTasks } from "@/lib/tasks";
-import { assigneesOf, STATUSES, type Task } from "@/lib/types";
+import { assigneesOf, selfMadeIds, STATUSES, type Task } from "@/lib/types";
 
 function Track({ L }: { L: Task[] }) {
   const n = L.length || 1;
@@ -19,6 +20,7 @@ export default async function Dashboard() {
   const [lk, tasks] = await Promise.all([getLookups(), loadTasks({})]);
   const open = tasks.filter((t) => t.status !== "done");
   const late = open.filter(isLate).sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""));
+  const selfMade = selfMadeIds(open, lk.people);
   const today = todayVN(), wk = todayVN(7);
   const soon = open.filter((t) => t.due_date && t.due_date >= today && t.due_date <= wk);
   const review = open.filter((t) => t.status === "review");
@@ -77,7 +79,7 @@ export default async function Dashboard() {
             <table><tbody>
               {late.map((t) => (
                 <tr key={t.id}>
-                  <td><Link href={`/tasks/${t.id}`}>{t.title}</Link><div className="meta">{names(t)}</div></td>
+                  <td><Link href={`/tasks/${t.id}`}>{t.title}</Link>{selfMade.includes(t.id) && <> <SelfTag /></>}<div className="meta">{names(t)}</div></td>
                   <td className="late">{fmtDate(t.due_date)}</td>
                 </tr>
               ))}
@@ -90,7 +92,7 @@ export default async function Dashboard() {
             <table><tbody>
               {review.map((t) => (
                 <tr key={t.id}>
-                  <td><Link href={`/tasks/${t.id}`}>{t.title}</Link><div className="meta">{names(t)}</div></td>
+                  <td><Link href={`/tasks/${t.id}`}>{t.title}</Link>{selfMade.includes(t.id) && <> <SelfTag /></>}<div className="meta">{names(t)}</div></td>
                   <td>{fmtDate(t.due_date)}</td>
                 </tr>
               ))}

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import SelfTag from "@/components/SelfTag";
 import { fmtShort, initials, isLate } from "@/lib/format";
 import { PRIORITIES, type Task } from "@/lib/types";
 
@@ -6,12 +7,14 @@ export default function TaskCard({
   t,
   assignees,
   project,
+  selfMade,
   draggable,
   onDragStart,
 }: {
   t: Task;
   assignees: string[];
   project?: string;
+  selfMade?: boolean;
   draggable?: boolean;
   onDragStart?: (e: React.DragEvent) => void;
 }) {
@@ -21,6 +24,7 @@ export default function TaskCard({
       <strong>{t.title}</strong>
       <div className="meta">
         <span className={`tag pri-${t.priority}`}>{PRIORITIES.find((p) => p.key === t.priority)?.label}</span>
+        {selfMade && <SelfTag />}
         {project && <span className="tag">{project}</span>}
         {t.repeat_monthly && <span className="tag">Hằng tháng</span>}
       </div>

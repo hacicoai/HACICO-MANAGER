@@ -8,11 +8,12 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { entryHours, fmtHours, sumHours, type TimeEntry } from "@/lib/timelog";
 import { getRunning, hasTimelog } from "@/lib/timelog-data";
 import FileUpload from "@/components/FileUpload";
+import SelfTag from "@/components/SelfTag";
 import TaskQuick from "@/components/TaskQuick";
 import { getLookups, getMe } from "@/lib/data";
 import { fmtDate, fmtDateTime, initials, isLate } from "@/lib/format";
 import { getGroups, groupPath } from "@/lib/groups";
-import { assigneesOf, PRIORITIES, type Task } from "@/lib/types";
+import { assigneesOf, PRIORITIES, selfMadeIds, type Task } from "@/lib/types";
 
 export default async function TaskPage({
   params,
@@ -50,7 +51,9 @@ export default async function TaskPage({
   const project = lk.projects.find((p) => p.id === t.project_id);
   const rows: [string, React.ReactNode][] = [
     ["Người phụ trách", assigneesOf(t).map(name).join(", ") || "—"],
-    ["Người giao", name(t.created_by)],
+    selfMadeIds([t], lk.people).length
+      ? ["Người tạo", <span key="s">{name(t.created_by)} <SelfTag /></span>]
+      : ["Người giao", name(t.created_by)],
     ["Dự án", project ? <Link href={`/projects#${project.id}`}>{project.name}</Link> : "—"],
     ...(t.group_id && groups ? [["Nhóm việc", groupPath(groups, t.group_id)] as [string, React.ReactNode]] : []),
     ["Phòng ban", lk.departments.find((d) => d.id === t.department_id)?.name ?? "—"],
