@@ -143,6 +143,23 @@ form.f label.check{display:flex;align-items:center;gap:8px;color:var(--ink);font
 .pinhead{font-size:14px;font-weight:700;color:var(--mute);margin:14px 0 8px;text-transform:uppercase;letter-spacing:.03em}
 .ttl{display:inline-flex;align-items:center;gap:2px}
 
+/* Nhóm việc dạng cây */
+.tn>td:first-child{padding-left:calc(6px + var(--d,0)*24px);background:repeating-linear-gradient(to right,transparent 0 13px,var(--line) 13px 14px,transparent 14px 24px) 0 0/calc(var(--d,0)*24px) 100% no-repeat}
+.tn.grp{background:var(--soft)}
+.tn.loose td{color:var(--mute);font-weight:600;padding-top:14px}
+.grprow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.grpname{background:none;border:0;padding:4px 0;cursor:pointer;font-weight:700;text-align:left;min-height:34px}
+.grpacts{margin-left:auto;flex-wrap:nowrap}
+.grpmenu,.grpform{margin-top:8px}
+.acts>.inp{width:auto;flex:0 1 220px;min-height:34px;padding:5px 8px}
+.pickbar{margin-top:10px;padding:10px;border-radius:8px;background:var(--soft)}
+.pick{width:20px;height:20px;margin:0 6px 0 0;flex:none}
+@media(max-width:700px){
+  .tree .tn{padding-left:calc(var(--d,0)*14px);background:repeating-linear-gradient(to right,transparent 0 6px,var(--line) 6px 7px,transparent 7px 14px) 0 0/calc(var(--d,0)*14px) 100% no-repeat}
+  .tree .tn.grp{background-color:var(--soft)}
+  .tree .tn>td:first-child{padding-left:4px;background:none}
+}
+
 /* Chọn nhiều người phụ trách */
 .picker{border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px}
 .picker-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:0 12px;max-height:200px;overflow-y:auto}

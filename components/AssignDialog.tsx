@@ -3,28 +3,33 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { useRouter } from "next/navigation";
 import { createTaskHere } from "@/app/actions";
 import TaskForm from "@/components/TaskForm";
+import type { TaskGroup } from "@/lib/groups";
 import type { Department, Profile, Project, Task } from "@/lib/types";
 
 // Giao việc ngay trên trang Công trình: bấm nút thì mở hộp nhập, giao xong
 // hộp đóng lại và người dùng vẫn ở nguyên chỗ đang xem.
-const Ctx = createContext<{ open: (projectId: string) => void; done: { projectId: string; text: string } | null }>({ open: () => {}, done: null });
+type Into = { id: string; groups: TaskGroup[] }; // giao thẳng vào một nhóm việc
+const Ctx = createContext<{ open: (projectId: string, into?: Into) => void; done: { projectId: string; text: string } | null }>({ open: () => {}, done: null });
 
 export function AssignScope({
   departments,
   people,
   projects,
+  groups,
   defaults,
   children,
 }: {
   departments: Department[];
   people: Profile[];
   projects: Project[];
+  groups: TaskGroup[] | null; // null = chưa chạy SQL 010
   defaults: Partial<Task>;
   children: ReactNode;
 }) {
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
+  const [into, setInto] = useState<Into | undefined>();
   const [done, setDone] = useState<{ projectId: string; text: string } | null>(null);
   useEffect(() => {
     if (!projectId) return;
@@ -43,8 +48,9 @@ export function AssignScope({
     }, 400);
     return () => clearInterval(timer);
   }, [done]);
-  const open = (id: string) => {
+  const open = (id: string, into?: Into) => {
     setDone(null);
+    setInto(into);
     setProjectId(id);
   };
   return (
@@ -61,7 +67,8 @@ export function AssignScope({
             departments={departments}
             people={people}
             projects={projects}
-            defaults={{ ...defaults, project_id: projectId }}
+            groups={into?.groups ? [...into.groups, ...(groups ?? []).filter((g) => g.project_id !== projectId)] : groups}
+            defaults={{ ...defaults, project_id: projectId, group_id: into?.id ?? null }}
             submitLabel="Giao việc"
             onDone={(f) => {
               const names = f.getAll("assignee_ids").map((id) => people.find((p) => p.id === id)?.full_name).filter(Boolean);
@@ -75,6 +82,9 @@ export function AssignScope({
     </Ctx.Provider>
   );
 }
+
+/** Mở hộp giao việc từ nơi khác trên trang (VD: nút "+ Việc" của một nhóm) */
+export const useAssign = () => useContext(Ctx).open;
 
 export function AssignButton({ projectId }: { projectId: string }) {
   const { open } = useContext(Ctx);

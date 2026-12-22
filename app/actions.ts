@@ -8,6 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { todayVN } from "@/lib/format";
 import { assigneesOf, STATUSES, type Status, type Task } from "@/lib/types";
+import type { TaskGroup } from "@/lib/groups";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const orNull = (v: string) => (v ? v : null);
@@ -67,6 +68,8 @@ function taskFields(f: FormData) {
     ...(str(f, "start_date") || f.get("had_start") ? { start_date: orNull(str(f, "start_date")) } : {}),
     // giờ dự kiến: chỉ gửi khi có nhập (cần SQL 007)
     ...(str(f, "estimate_hours") || f.get("had_est") ? { estimate_hours: hoursOrNull(str(f, "estimate_hours")) } : {}),
+    // nhóm việc: biểu mẫu chỉ có ô này khi đã chạy SQL 010
+    ...(f.has("group_id") ? { group_id: orNull(str(f, "group_id")) } : {}),
   };
 }
 
@@ -140,6 +143,7 @@ async function afterChange(before: Task, after: Task, actor: { id: string; full_
         priority: after.priority,
         due_date: addMonth(after.due_date),
         ...(after.start_date ? { start_date: addMonth(after.start_date) } : {}),
+        ...(after.group_id ? { group_id: after.group_id } : {}),
         repeat_monthly: true,
       });
     }
@@ -600,5 +604,85 @@ export async function setPinOrder(kind: PinKind, order: string[]): Promise<{ ok:
     .from("pins")
     .upsert(L.map((item_id, position) => ({ user_id: me.id, kind, item_id, position })), { onConflict: "user_id,kind,item_id" });
   if (r.error) return { ok: false, error: r.error.message };
+  return { ok: true };
+}
+
+// ---------- Nhóm việc trong công trình (cần SQL 010) ----------
+type GroupResult = { ok: boolean; error?: string; group?: TaskGroup };
+const GROUP_COLS = "id, project_id, parent_id, name, position";
+const groupError = (m?: string) =>
+  !m || m.includes("row-level security") ? "Bạn không có quyền sửa nhóm việc của công trình này." : m;
+
+/** Vị trí cuối cùng trong nhóm cha */
+async function nextGroupPosition(supabase: Awaited<ReturnType<typeof getMe>>["supabase"], projectId: string, parentId: string | null) {
+  const q = supabase.from("task_groups").select("position").eq("project_id", projectId);
+  const { data } = await (parentId ? q.eq("parent_id", parentId) : q.is("parent_id", null)).order("position", { ascending: false }).limit(1);
+  return (data?.[0]?.position ?? 0) + 1;
+}
+
+export async function createTaskGroup(projectId: string, parentId: string | null, name: string): Promise<GroupResult> {
+  const { supabase } = await getMe();
+  const n = name.trim();
+  if (!n) return { ok: false, error: "Chưa nhập tên nhóm." };
+  const position = await nextGroupPosition(supabase, projectId, parentId);
+  const { data, error } = await supabase
+    .from("task_groups")
+    .insert({ project_id: projectId, parent_id: parentId, name: n, position })
+    .select(GROUP_COLS)
+    .single<TaskGroup>();
+  if (error || !data) return { ok: false, error: groupError(error?.message) };
+  revalidatePath("/projects");
+  return { ok: true, group: data };
+}
+
+export async function renameTaskGroup(id: string, name: string): Promise<GroupResult> {
+  const { supabase } = await getMe();
+  const n = name.trim();
+  if (!n) return { ok: false, error: "Chưa nhập tên nhóm." };
+  const { data, error } = await supabase.from("task_groups").update({ name: n }).eq("id", id).select("id");
+  if (error || !data?.length) return { ok: false, error: groupError(error?.message) };
+  revalidatePath("/projects");
+  return { ok: true };
+}
+
+/** Chuyển nhóm (cùng mọi thứ bên trong) vào nhóm khác; parentId = null là đưa ra ngoài cùng */
+export async function moveTaskGroup(id: string, parentId: string | null): Promise<GroupResult> {
+  const { supabase } = await getMe();
+  const { data: g } = await supabase.from("task_groups").select("project_id").eq("id", id).maybeSingle();
+  if (!g) return { ok: false, error: "Không tìm thấy nhóm." };
+  const position = await nextGroupPosition(supabase, g.project_id, parentId);
+  const { data, error } = await supabase.from("task_groups").update({ parent_id: parentId, position }).eq("id", id).select("id");
+  if (error || !data?.length) return { ok: false, error: groupError(error?.message) };
+  revalidatePath("/projects");
+  return { ok: true };
+}
+
+/** Lưu thứ tự các nhóm cùng cấp */
+export async function setTaskGroupOrder(ids: string[]): Promise<GroupResult> {
+  const { supabase } = await getMe();
+  const rs = await Promise.all(ids.map((id, i) => supabase.from("task_groups").update({ position: i + 1 }).eq("id", id).select("id")));
+  const bad = rs.find((r) => r.error || !r.data?.length);
+  if (bad) return { ok: false, error: groupError(bad.error?.message) };
+  revalidatePath("/projects");
+  return { ok: true };
+}
+
+/** Xóa nhóm; việc và nhóm con bên trong chuyển lên nhóm cha */
+export async function deleteTaskGroup(id: string): Promise<GroupResult> {
+  const { supabase } = await getMe();
+  const { error } = await supabase.rpc("delete_task_group", { gid: id });
+  if (error) return { ok: false, error: groupError(error.message) };
+  revalidatePath("/projects");
+  return { ok: true };
+}
+
+/** Đưa các việc vào một nhóm; groupId = null là bỏ khỏi nhóm */
+export async function setTasksGroup(taskIds: string[], groupId: string | null): Promise<GroupResult> {
+  const { supabase } = await getMe();
+  const { data, error } = await supabase.from("tasks").update({ group_id: groupId }).in("id", taskIds).select("id, group_id");
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/projects");
+  const moved = (data ?? []).filter((t) => t.group_id === groupId).length;
+  if (moved < taskIds.length) return { ok: false, error: `Có ${taskIds.length - moved} việc chưa chuyển được (không có quyền sửa, hoặc nhóm vừa bị xóa). Tải lại trang để xem danh sách mới nhất.` };
   return { ok: true };
 }

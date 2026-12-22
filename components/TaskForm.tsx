@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import { unstable_rethrow } from "next/navigation";
 import AssigneePicker from "@/components/AssigneePicker";
+import { flatten, indentName, type TaskGroup } from "@/lib/groups";
 import { assigneesOf, PRIORITIES, STATUSES, type Department, type Profile, type Project, type Task } from "@/lib/types";
 
 export default function TaskForm({
@@ -10,6 +11,7 @@ export default function TaskForm({
   departments,
   people,
   projects,
+  groups,
   defaults,
   submitLabel,
   onDone,
@@ -19,6 +21,7 @@ export default function TaskForm({
   departments: Department[];
   people: Profile[];
   projects: Project[];
+  groups?: TaskGroup[] | null; // null = chưa chạy SQL 010
   defaults?: Partial<Task>;
   submitLabel: string;
   /** Gọi khi lưu xong mà không chuyển trang */
@@ -26,6 +29,9 @@ export default function TaskForm({
 }) {
   const t = { ...defaults, ...task };
   const [dept, setDept] = useState(t.department_id ?? "");
+  const [project, setProject] = useState(t.project_id ?? "");
+  const [group, setGroup] = useState(t.group_id ?? "");
+  const tree = flatten((groups ?? []).filter((g) => g.project_id === project));
   const [pct, setPct] = useState(t.progress ?? 0);
   const [pending, start] = useTransition();
   const [err, setErr] = useState("");
@@ -67,7 +73,14 @@ export default function TaskForm({
       <div className="two">
         <label>
           Công trình
-          <select name="project_id" defaultValue={t.project_id ?? ""}>
+          <select
+            name="project_id"
+            value={project}
+            onChange={(e) => {
+              setProject(e.target.value);
+              setGroup("");
+            }}
+          >
             <option value="">(Không thuộc công trình)</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
@@ -84,6 +97,18 @@ export default function TaskForm({
           </select>
         </label>
       </div>
+      {groups && tree.length === 0 && <input type="hidden" name="group_id" value="" />}
+      {tree.length > 0 && (
+        <label>
+          Nhóm việc trong công trình
+          <select name="group_id" value={group} onChange={(e) => setGroup(e.target.value)}>
+            <option value="">(Chưa vào nhóm)</option>
+            {tree.map(({ g, depth }) => (
+              <option key={g.id} value={g.id}>{indentName(g.name, depth)}</option>
+            ))}
+          </select>
+        </label>
+      )}
       <AssigneePicker people={active} value={who} onChange={pick} />
       <div className="two">
         <label>

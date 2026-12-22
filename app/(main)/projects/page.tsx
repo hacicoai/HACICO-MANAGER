@@ -4,8 +4,10 @@ import { PinButton, PinMove, PinScope, PinSorted } from "@/components/Pin";
 import ProjectPanel, { PanelToggle, ToggleAll } from "@/components/ProjectPanel";
 import StageBar from "@/components/StageBar";
 import TaskToggle from "@/components/TaskToggle";
+import TaskTree from "@/components/TaskTree";
 import { getLookups, getMe } from "@/lib/data";
 import { fmtDate, isLate, stagePct, todayVN } from "@/lib/format";
+import { getGroups } from "@/lib/groups";
 import { getPins } from "@/lib/pins";
 import { loadTasks } from "@/lib/tasks";
 import { assigneesOf, STATUSES, type Task } from "@/lib/types";
@@ -24,7 +26,7 @@ function Track({ L }: { L: Task[] }) {
 export default async function Projects() {
   const [{ me, supabase }, lk, tasks] = await Promise.all([getMe(), getLookups(), loadTasks({}, { allDone: true })]);
   // Ghim của người đang xem (null = chưa chạy SQL 008, ẩn nút ghim)
-  const [pinP, pinT] = await Promise.all([getPins(supabase, "project"), getPins(supabase, "task")]);
+  const [pinP, pinT, groups] = await Promise.all([getPins(supabase, "project"), getPins(supabase, "task"), getGroups(supabase)]);
   const lead = me.role !== "staff";
   const name = (id: string | null) => lk.people.find((p) => p.id === id)?.full_name;
   const wfName = (id: string | null) => lk.workflows.find((w) => w.id === id)?.name;
@@ -33,7 +35,7 @@ export default async function Projects() {
   const projects = lk.projects;
   return (
     <PinScope project={pinP} task={pinT}>
-    <AssignScope departments={lk.departments} people={lk.people} projects={projects} defaults={{ department_id: me.department_id, due_date: todayVN(7) }}>
+    <AssignScope groups={groups} departments={lk.departments} people={lk.people} projects={projects} defaults={{ department_id: me.department_id, due_date: todayVN(7) }}>
       <div className="head">
         <h1>Công trình</h1>
         <div className="acts">
@@ -55,6 +57,7 @@ export default async function Projects() {
         const avg = L.length ? Math.round(L.reduce((a, t) => a + (t.status === "done" ? 100 : t.progress), 0) / L.length) : 0;
         const late = L.filter(isLate).length;
         const steps = p.workflow_id ? lk.stages.filter((s) => s.workflow_id === p.workflow_id) : [];
+        const canManage = lead || p.manager_id === me.id; // được tạo, sửa, xóa nhóm việc
         const pct = steps.length ? stagePct(steps.length, steps.findIndex((s) => s.id === p.stage_id)) : avg;
         return { id: p.id, node: (
           <ProjectPanel id={p.id}>
@@ -90,6 +93,7 @@ export default async function Projects() {
             <TaskToggle
               projectId={p.id}
               count={all.length}
+              keep={groups !== null && (canManage || groups.some((g) => g.project_id === p.id))}
               actions={
                 <>
                   <AssignButton projectId={p.id} />
@@ -98,32 +102,45 @@ export default async function Projects() {
                 </>
               }
             >
-              <table className="stack" style={{ marginTop: 10 }}>
-                <thead><tr><th>Công việc ({all.length})</th><th>Phụ trách</th><th>Hạn</th><th>Trạng thái</th><th>Hoàn thành</th></tr></thead>
-                <tbody>
-                  <PinSorted kind="task" items={all.map((t) => ({ id: t.id, node: (
-                    <tr style={t.status === "done" ? { opacity: 0.6 } : undefined}>
-                      <td>
-                        <span className="ttl">
-                          {pinT && <PinButton kind="task" id={t.id} />}
-                          <Link href={`/tasks/${t.id}`}>{t.title}</Link>
-                        </span>
-                      </td>
-                      <td>{assigneesOf(t).map(name).filter(Boolean).join(", ") || "—"}</td>
-                      <td className={t.status !== "done" && isLate(t) ? "late" : ""}>{fmtDate(t.due_date)}</td>
-                      <td>{STATUSES.find((s) => s.key === t.status)?.label}</td>
-                      <td>
-                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                          <div className="track" style={{ height: 8, width: 70, flex: "none" }}>
-                            <i style={{ width: `${t.status === "done" ? 100 : t.progress ?? 0}%`, background: "#00875a" }} />
+              <TaskTree
+                projectId={p.id}
+                groups={groups && groups.filter((g) => g.project_id === p.id)}
+                canManage={canManage}
+                head={<tr><th>Công việc ({all.length})</th><th>Phụ trách</th><th>Hạn</th><th>Trạng thái</th><th>Hoàn thành</th></tr>}
+                tasks={all.map((t) => {
+                  const done = t.status === "done";
+                  const tpct = done ? 100 : t.progress ?? 0;
+                  return {
+                    id: t.id,
+                    group_id: t.group_id ?? null,
+                    name: t.title,
+                    done,
+                    pct: tpct,
+                    canMove: lead || assigneesOf(t).includes(me.id) || t.created_by === me.id,
+                    title: (
+                      <>
+                        {pinT && <PinButton kind="task" id={t.id} />}
+                        <Link href={`/tasks/${t.id}`}>{t.title}</Link>
+                      </>
+                    ),
+                    cells: (
+                      <>
+                        <td data-l="Phụ trách">{assigneesOf(t).map(name).filter(Boolean).join(", ") || "—"}</td>
+                        <td data-l="Hạn" className={!done && isLate(t) ? "late" : ""}>{fmtDate(t.due_date) || "—"}</td>
+                        <td data-l="Trạng thái">{STATUSES.find((s) => s.key === t.status)?.label}</td>
+                        <td data-l="Hoàn thành">
+                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                            <div className="track" style={{ height: 8, width: 70, flex: "none" }}>
+                              <i style={{ width: `${tpct}%`, background: "#00875a" }} />
+                            </div>
+                            <b>{tpct}%</b>
                           </div>
-                          <b>{t.status === "done" ? 100 : t.progress ?? 0}%</b>
-                        </div>
-                      </td>
-                    </tr>
-                  ) }))} />
-                </tbody>
-              </table>
+                        </td>
+                      </>
+                    ),
+                  };
+                })}
+              />
             </TaskToggle>
             <AssignDone projectId={p.id} />
             </div>

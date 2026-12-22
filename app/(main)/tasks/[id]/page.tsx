@@ -11,6 +11,7 @@ import FileUpload from "@/components/FileUpload";
 import TaskQuick from "@/components/TaskQuick";
 import { getLookups, getMe } from "@/lib/data";
 import { fmtDate, fmtDateTime, initials, isLate } from "@/lib/format";
+import { getGroups, groupPath } from "@/lib/groups";
 import { assigneesOf, PRIORITIES, type Task } from "@/lib/types";
 
 export default async function TaskPage({
@@ -27,13 +28,14 @@ export default async function TaskPage({
   const { data: t } = await supabase.from("tasks").select("*").eq("id", id).single<Task>();
   if (!t) notFound();
   // Người xem được việc thì xem được toàn bộ giờ đã bấm cho việc đó
-  const [{ data: comments }, { data: files }, { data: ents }, running, timelog, pins] = await Promise.all([
+  const [{ data: comments }, { data: files }, { data: ents }, running, timelog, pins, groups] = await Promise.all([
     supabase.from("task_comments").select("*").eq("task_id", id).order("created_at"),
     supabase.from("task_files").select("*").eq("task_id", id).order("created_at"),
     createAdminClient().from("time_entries").select("id, user_id, task_id, started_at, ended_at").eq("task_id", id).order("started_at", { ascending: false }).limit(500),
     getRunning(supabase, me.id),
     hasTimelog(supabase),
     getPins(supabase, "task"),
+    t.group_id ? getGroups(supabase, t.project_id ?? undefined) : null,
   ]);
   const entries = (ents ?? []) as TimeEntry[];
   const logged = sumHours(entries);
@@ -50,6 +52,7 @@ export default async function TaskPage({
     ["Người phụ trách", assigneesOf(t).map(name).join(", ") || "—"],
     ["Người giao", name(t.created_by)],
     ["Công trình", project ? <Link href={`/projects#${project.id}`}>{project.name}</Link> : "—"],
+    ...(t.group_id && groups ? [["Nhóm việc", groupPath(groups, t.group_id)] as [string, React.ReactNode]] : []),
     ["Phòng ban", lk.departments.find((d) => d.id === t.department_id)?.name ?? "—"],
     ["Hạn", <span key="d" className={isLate(t) ? "late" : ""}>{fmtDate(t.due_date) || "—"}{isLate(t) ? " (trễ hạn)" : ""}</span>],
     ["Ưu tiên", PRIORITIES.find((p) => p.key === t.priority)?.label],
