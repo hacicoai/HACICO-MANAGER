@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { notifyNow as notify } from "@/lib/notify";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { assigneesOf, type Task } from "@/lib/types";
 import { fmtDate, todayVN } from "@/lib/format";
 
 // Chạy mỗi sáng 7h (giờ VN) qua Vercel Cron: nhắc việc đến hạn ngày mai và việc trễ hạn
@@ -12,19 +13,20 @@ export async function GET(req: NextRequest) {
   const today = todayVN(), tomorrow = todayVN(1);
   const { data: tasks } = await admin
     .from("tasks")
-    .select("id, title, due_date, assignee_id, created_by")
+    .select("*")
     .neq("status", "done")
     .not("due_date", "is", null)
     .lte("due_date", tomorrow);
   let sent = 0;
-  for (const t of tasks ?? []) {
-    if (!t.assignee_id) continue;
+  for (const t of (tasks ?? []) as Task[]) {
+    const who = assigneesOf(t);
+    if (!who.length) continue;
     if (t.due_date === tomorrow) {
-      await notify([t.assignee_id], { title: "Ngày mai đến hạn", body: t.title, taskId: t.id });
+      await notify(who, { title: "Ngày mai đến hạn", body: t.title, taskId: t.id });
     } else if (t.due_date === today) {
-      await notify([t.assignee_id], { title: "Hôm nay đến hạn", body: t.title, taskId: t.id });
+      await notify(who, { title: "Hôm nay đến hạn", body: t.title, taskId: t.id });
     } else {
-      await notify([t.assignee_id, t.created_by], { title: `Trễ hạn từ ${fmtDate(t.due_date)}`, body: t.title, taskId: t.id });
+      await notify([...who, t.created_by], { title: `Trễ hạn từ ${fmtDate(t.due_date)}`, body: t.title, taskId: t.id });
     }
     sent++;
   }

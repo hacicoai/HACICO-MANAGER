@@ -2,7 +2,7 @@
 import { useOptimistic, useTransition } from "react";
 import { setTaskStatus } from "@/app/actions";
 import TaskCard from "@/components/TaskCard";
-import { STATUSES, type Status, type Task } from "@/lib/types";
+import { assigneesOf, STATUSES, type Status, type Task } from "@/lib/types";
 
 export default function Board({
   tasks,
@@ -53,7 +53,7 @@ export default function Board({
               <TaskCard
                 key={t.id}
                 t={t}
-                assignee={t.assignee_id ? people[t.assignee_id] : undefined}
+                assignees={assigneesOf(t).map((id) => people[id]).filter(Boolean)}
                 project={t.project_id ? projects[t.project_id] : undefined}
                 draggable
                 onDragStart={(e) => e.dataTransfer.setData("text/task", t.id)}

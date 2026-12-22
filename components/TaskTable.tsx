@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { PinButton } from "@/components/Pin";
 import { fmtDate, isLate } from "@/lib/format";
-import { STATUSES, type Task } from "@/lib/types";
+import { assigneesOf, STATUSES, type Task } from "@/lib/types";
 
 export default function TaskTable({ tasks, people, projects, canPin }: { tasks: Task[]; people: Record<string, string>; projects: Record<string, string>; canPin?: boolean }) {
   if (!tasks.length) return <p className="empty">Không có công việc nào.</p>;
@@ -27,7 +27,7 @@ export default function TaskTable({ tasks, people, projects, canPin }: { tasks: 
                     <Link href={`/tasks/${t.id}`}>{t.title}</Link>
                   </span>
                 </td>
-                <td data-l="Thực hiện">{(t.assignee_id && people[t.assignee_id]) || "—"}</td>
+                <td data-l="Thực hiện">{assigneesOf(t).map((id) => people[id]).filter(Boolean).join(", ") || "—"}</td>
                 <td data-l="Dự án">{(t.project_id && projects[t.project_id]) || "—"}</td>
                 <td data-l="Bắt đầu">{t.start_date ? fmtDate(t.start_date) : "—"}</td>
                 <td data-l="Kết thúc" className={isLate(t) ? "late" : ""}>{t.due_date ? fmtDate(t.due_date) : "—"}</td>

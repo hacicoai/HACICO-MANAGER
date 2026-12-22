@@ -1,13 +1,14 @@
 import Link from "next/link";
+import { AssignButton, AssignDone, AssignScope } from "@/components/AssignDialog";
 import { PinButton, PinMove, PinScope, PinSorted } from "@/components/Pin";
 import ProjectPanel, { PanelToggle, ToggleAll } from "@/components/ProjectPanel";
 import StageBar from "@/components/StageBar";
 import TaskToggle from "@/components/TaskToggle";
 import { getLookups, getMe } from "@/lib/data";
-import { fmtDate, isLate, stagePct } from "@/lib/format";
+import { fmtDate, isLate, stagePct, todayVN } from "@/lib/format";
 import { getPins } from "@/lib/pins";
 import { loadTasks } from "@/lib/tasks";
-import { STATUSES, type Task } from "@/lib/types";
+import { assigneesOf, STATUSES, type Task } from "@/lib/types";
 
 function Track({ L }: { L: Task[] }) {
   const n = L.length || 1;
@@ -32,6 +33,7 @@ export default async function Projects() {
   const projects = lk.projects;
   return (
     <PinScope project={pinP} task={pinT}>
+    <AssignScope departments={lk.departments} people={lk.people} projects={projects} defaults={{ department_id: me.department_id, due_date: todayVN(7) }}>
       <div className="head">
         <h1>Công trình</h1>
         <div className="acts">
@@ -90,7 +92,7 @@ export default async function Projects() {
               count={all.length}
               actions={
                 <>
-                  <Link href={`/tasks/new?project=${p.id}`} className="btn ghost sm">+ Giao việc cho công trình này</Link>
+                  <AssignButton projectId={p.id} />
                   <Link href={`/?project=${p.id}`} className="btn ghost sm">Xem trên bảng</Link>
                   {lead && <Link href={`/projects/${p.id}`} className="btn ghost sm">Sửa</Link>}
                 </>
@@ -107,7 +109,7 @@ export default async function Projects() {
                           <Link href={`/tasks/${t.id}`}>{t.title}</Link>
                         </span>
                       </td>
-                      <td>{name(t.assignee_id) ?? "—"}</td>
+                      <td>{assigneesOf(t).map(name).filter(Boolean).join(", ") || "—"}</td>
                       <td className={t.status !== "done" && isLate(t) ? "late" : ""}>{fmtDate(t.due_date)}</td>
                       <td>{STATUSES.find((s) => s.key === t.status)?.label}</td>
                       <td>
@@ -123,12 +125,14 @@ export default async function Projects() {
                 </tbody>
               </table>
             </TaskToggle>
+            <AssignDone projectId={p.id} />
             </div>
           </ProjectPanel>
         ) };
       })}
       />
       {!projects.length && <p className="empty">{me.role === "admin" ? "Chưa có công trình nào." : "Bạn chưa được giao công trình nào."}</p>}
+    </AssignScope>
     </PinScope>
   );
 }
