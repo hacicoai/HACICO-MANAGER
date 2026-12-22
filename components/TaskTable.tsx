@@ -18,13 +18,15 @@ const COLS: { key: Key; label: string }[] = [
 const pctOf = (t: Task) => (t.status === "done" ? 100 : t.progress ?? 0);
 
 export default function TaskTable({ tasks, people, projects, canPin }: { tasks: Task[]; people: Record<string, string>; projects: Record<string, string>; canPin?: boolean }) {
+  const namesOf = (t: Task) => assigneesOf(t).map((id) => people[id]).filter(Boolean).join(", ");
   const [sort, setSort] = useState<{ key: Key; dir: 1 | -1 } | null>(null);
   const rows = useMemo(() => {
     if (!sort) return tasks;
     const val = (t: Task): string | number | null => {
       switch (sort.key) {
         case "title": return t.title;
-        case "person": return (t.assignee_id && people[t.assignee_id]) || null;
+        // Nhiều người phụ trách: sắp theo đúng chuỗi tên đang hiện (người đầu tiên trước)
+        case "person": return namesOf(t) || null;
         case "project": return (t.project_id && projects[t.project_id]) || null;
         case "start": return t.start_date ?? null;
         case "due": return t.due_date;
@@ -92,7 +94,7 @@ export default function TaskTable({ tasks, people, projects, canPin }: { tasks: 
                     <Link href={`/tasks/${t.id}`}>{t.title}</Link>
                   </span>
                 </td>
-                <td data-l="Thực hiện">{assigneesOf(t).map((id) => people[id]).filter(Boolean).join(", ") || "—"}</td>
+                <td data-l="Thực hiện">{namesOf(t) || "—"}</td>
                 <td data-l="Dự án">{(t.project_id && projects[t.project_id]) || "—"}</td>
                 <td data-l="Bắt đầu">{t.start_date ? fmtDate(t.start_date) : "—"}</td>
                 <td data-l="Kết thúc" className={isLate(t) ? "late" : ""}>{t.due_date ? fmtDate(t.due_date) : "—"}</td>
