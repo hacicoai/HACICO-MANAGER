@@ -240,5 +240,6 @@ where not exists (select 1 from public.stages);
 -- Bấm giờ, báo cáo ngày: xem supabase/migrations/007_bam_gio_bao_cao.sql
 -- Nhóm việc dạng cây: xem supabase/migrations/010_nhom_viec.sql
 -- Bảng thông báo: xem supabase/migrations/011_bang_thong_bao.sql
+-- Phân quyền theo nhóm: xem supabase/migrations/012_nhom_quyen.sql
 
 grant all on all functions in schema public to anon, authenticated, service_role;

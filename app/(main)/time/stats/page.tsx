@@ -12,7 +12,7 @@ function Bar({ v, max, over }: { v: number; max: number; over?: boolean }) {
 }
 
 export default async function TimeStats({ searchParams }: { searchParams: Promise<{ p?: string; dept?: string }> }) {
-  const [{ supabase, me }, lk, sp] = await Promise.all([getMe(), getLookups(), searchParams]);
+  const [{ supabase, me, can }, lk, sp] = await Promise.all([getMe(), getLookups(), searchParams]);
   if (!(await hasTimelog(supabase))) {
     return (
       <>
@@ -22,7 +22,7 @@ export default async function TimeStats({ searchParams }: { searchParams: Promis
     );
   }
   const today = todayVN();
-  const lead = me.role !== "staff";
+  const lead = can("time.view");
   const { key, from, to } = periodRange(sp.p, today);
   const people = lk.people.filter((p) => (lead ? p.active || p.id === me.id : p.id === me.id) && (!sp.dept || p.department_id === sp.dept));
   const ids = new Set(people.map((p) => p.id));

@@ -4,8 +4,8 @@ import ProjectForm from "@/components/ProjectForm";
 import { getLookups, getMe } from "@/lib/data";
 
 export default async function NewProject() {
-  const [{ me }, lk] = await Promise.all([getMe(), getLookups()]);
-  if (me.role === "staff") redirect("/projects");
+  const [{ can }, lk] = await Promise.all([getMe(), getLookups()]);
+  if (!can("project.manage")) redirect("/projects");
   return (
     <>
       <div className="head"><h1>Thêm dự án</h1></div>

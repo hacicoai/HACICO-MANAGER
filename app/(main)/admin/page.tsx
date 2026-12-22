@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { saveDepartment, saveProjectKind, saveStage, saveWorkflow } from "@/app/actions";
+import AdminTabs from "./AdminTabs";
 import NewEmployeeForm from "@/components/NewEmployeeForm";
 import { getLookups, getMe } from "@/lib/data";
+import { loadPermGroups } from "@/lib/perms-data";
 import { ROLES } from "@/lib/types";
 
 function ListEditor({ title, items, action, hint, workflowId, addLabel = "Thêm mới…", id, notice }: { title: string; items: { id: string; name: string; position: number }[]; action: (f: FormData) => Promise<void>; hint: string; workflowId?: string; addLabel?: string; id?: string; notice?: string }) {
@@ -32,13 +34,20 @@ function ListEditor({ title, items, action, hint, workflowId, addLabel = "Thêm 
 }
 
 export default async function Admin({ searchParams }: { searchParams: Promise<{ qt?: string; loai_dang_dung?: string }> }) {
-  const [{ me }, lk, sp] = await Promise.all([getMe(), getLookups(), searchParams]);
+  const [{ supabase, me, can }, lk, sp] = await Promise.all([getMe(), getLookups(), searchParams]);
   const cur = lk.workflows.find((w) => w.id === sp.qt) ?? lk.workflows[0];
-  if (me.role !== "admin") redirect("/");
+  const people = can("people.manage");
+  const catalog = can("catalog.manage");
+  if (!people && !catalog) redirect("/");
+  const isAdmin = me.role === "admin";
+  const groups = isAdmin ? await loadPermGroups(supabase) : null;
+  const groupNames = (id: string) => (groups ?? []).filter((g) => !g.role && g.member_ids.includes(id)).map((g) => g.name);
   const dept = (id: string | null) => lk.departments.find((d) => d.id === id)?.name ?? "—";
   return (
     <>
       <div className="head"><h1>Quản trị</h1></div>
+      {isAdmin && <AdminTabs on="main" />}
+      {people && <>
       <section className="panel">
         <h2>Nhân viên ({lk.people.filter((p) => p.active).length})</h2>
         <table className="stack">
@@ -49,8 +58,8 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
                 <td>{p.full_name}{!p.active && " (đã khóa)"}</td>
                 <td>{p.job_title}</td>
                 <td>{dept(p.department_id)}</td>
-                <td>{ROLES.find((r) => r.key === p.role)?.label}</td>
-                <td><Link href={`/admin/users/${p.id}`} className="btn ghost sm">Sửa</Link></td>
+                <td>{[ROLES.find((r) => r.key === p.role)?.label, ...groupNames(p.id)].join(", ")}</td>
+                <td>{(isAdmin || p.role !== "admin") && <Link href={`/admin/users/${p.id}`} className="btn ghost sm">Sửa</Link>}</td>
               </tr>
             ))}
           </tbody>
@@ -58,8 +67,10 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       </section>
       <section className="panel">
         <h2>Thêm nhân viên</h2>
-        <NewEmployeeForm departments={lk.departments} />
+        <NewEmployeeForm departments={lk.departments} isAdmin={isAdmin} groups={groups} />
       </section>
+      </>}
+      {catalog && <>
       <div className="grid2">
         <ListEditor title="Phòng ban" items={lk.departments} action={saveDepartment} hint="Số bên trái là thứ tự hiển thị." />
         <ListEditor
@@ -114,6 +125,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
           <section className="panel"><p className="meta">Chưa có quy trình nào. Thêm quy trình ở bên trái.</p></section>
         )}
       </div>
+      </>}
     </>
   );
 }

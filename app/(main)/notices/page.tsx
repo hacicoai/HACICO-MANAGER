@@ -3,7 +3,7 @@ import { getLookups, getMe } from "@/lib/data";
 import { loadNotices } from "@/lib/notices-data";
 
 export default async function Notices({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
-  const [{ me }, lk, data, sp] = await Promise.all([getMe(), getLookups(), loadNotices(), searchParams]);
+  const [{ me, can }, lk, data, sp] = await Promise.all([getMe(), getLookups(), loadNotices(), searchParams]);
   if (!data) {
     return (
       <>
@@ -16,11 +16,12 @@ export default async function Notices({ searchParams }: { searchParams: Promise<
       </>
     );
   }
-  const lead = me.role !== "staff";
+  const lead = can("notice.post");
   return (
     <NoticeBoard
       initial={data}
       openId={sp.id}
+      canPost={lead}
       me={{ id: me.id, role: me.role }}
       departments={lead ? lk.departments : []}
       people={lead ? lk.people.filter((p) => p.active) : []}

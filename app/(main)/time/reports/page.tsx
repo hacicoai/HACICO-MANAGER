@@ -12,7 +12,7 @@ const WD = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", 
 const wdName = (d: string) => WD[new Date(`${d}T00:00:00Z`).getUTCDay()];
 
 export default async function DailyReports({ searchParams }: { searchParams: Promise<{ d?: string; dept?: string }> }) {
-  const [{ supabase, me }, lk, sp] = await Promise.all([getMe(), getLookups(), searchParams]);
+  const [{ supabase, me, can }, lk, sp] = await Promise.all([getMe(), getLookups(), searchParams]);
   if (!(await hasTimelog(supabase))) {
     return (
       <>
@@ -22,7 +22,7 @@ export default async function DailyReports({ searchParams }: { searchParams: Pro
     );
   }
   const today = todayVN();
-  const lead = me.role !== "staff";
+  const lead = can("time.view");
   // Lãnh đạo: xem từng ngày cả công ty. Nhân viên: 14 ngày gần nhất của mình.
   const to = lead ? (sp.d && /^\d{4}-\d{2}-\d{2}$/.test(sp.d) && sp.d <= today ? sp.d : today) : today;
   const from = lead ? to : addDays(today, -13);

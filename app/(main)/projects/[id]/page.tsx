@@ -5,8 +5,8 @@ import { getLookups, getMe } from "@/lib/data";
 
 export default async function EditProject({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [{ me, supabase }, lk] = await Promise.all([getMe(), getLookups()]);
-  if (me.role === "staff") redirect("/projects");
+  const [{ can, supabase }, lk] = await Promise.all([getMe(), getLookups()]);
+  if (!can("project.manage")) redirect("/projects");
   const p = lk.projects.find((x) => x.id === id);
   if (!p) notFound();
   const { data: v } = await supabase.from("project_viewers").select("user_id").eq("project_id", id);

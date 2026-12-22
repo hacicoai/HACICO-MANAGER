@@ -23,7 +23,7 @@ export default async function TaskPage({
 }) {
   const { id } = await params;
   const { n } = await searchParams;
-  const [{ supabase, me }, lk] = await Promise.all([getMe(), getLookups()]);
+  const [{ supabase, me, can }, lk] = await Promise.all([getMe(), getLookups()]);
   if (n) await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("id", n).is("read_at", null);
   const { data: t } = await supabase.from("tasks").select("*").eq("id", id).single<Task>();
   if (!t) notFound();
@@ -44,7 +44,7 @@ export default async function TaskPage({
     ? (await supabase.storage.from("task-files").createSignedUrls(files.map((f) => f.path), 3600)).data ?? []
     : [];
   const name = (uid: string | null) => lk.people.find((p) => p.id === uid)?.full_name ?? "—";
-  const lead = me.role !== "staff";
+  const lead = can("task.manage");
   const canEdit = lead || assigneesOf(t).includes(me.id) || t.created_by === me.id;
   const canDelete = lead || t.created_by === me.id;
   const project = lk.projects.find((p) => p.id === t.project_id);
@@ -98,7 +98,7 @@ export default async function TaskPage({
               )}
               {entries.length > 0 ? (
                 <table className="stack">
-                  <thead><tr><th>Người làm</th><th>Bắt đầu</th><th>Kết thúc</th><th>Số giờ</th>{me.role === "admin" && <th></th>}</tr></thead>
+                  <thead><tr><th>Người làm</th><th>Bắt đầu</th><th>Kết thúc</th><th>Số giờ</th>{can("time.edit") && <th></th>}</tr></thead>
                   <tbody>
                     {entries.slice(0, 50).map((e) => (
                       <tr key={e.id}>
@@ -106,7 +106,7 @@ export default async function TaskPage({
                         <td data-l="Bắt đầu">{fmtDateTime(e.started_at)}</td>
                         <td data-l="Kết thúc">{e.ended_at ? fmtDateTime(e.ended_at) : <b>đang chạy</b>}</td>
                         <td data-l="Số giờ">{fmtHours(entryHours(e))}</td>
-                        {me.role === "admin" && (
+                        {can("time.edit") && (
                           <td data-l="">
                             <form action={deleteTimeEntry.bind(null, e.id)}>
                               <button className="btn ghost sm" title="Xóa lần bấm giờ sai">Xóa</button>

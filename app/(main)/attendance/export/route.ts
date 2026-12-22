@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getMe } from "@/lib/data";
 import { getAttSettings, loadAttendance, monthParam } from "@/lib/attendance-data";
 import { computeDay, isWorkDay, monthDays, summarize, timeVN, WEEKDAYS, weekday } from "@/lib/attendance";
 import { todayVN } from "@/lib/format";
@@ -13,8 +14,8 @@ export async function GET(req: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return new NextResponse("Chưa đăng nhập", { status: 401 });
-  const { data: me } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle<Profile>();
-  if (!me?.active || me.role === "staff") return new NextResponse("Không có quyền", { status: 403 });
+  const { can } = await getMe();
+  if (!can("attendance.view")) return new NextResponse("Không có quyền", { status: 403 });
 
   const today = todayVN();
   const month = monthParam(req.nextUrl.searchParams.get("m") ?? undefined, today.slice(0, 7));

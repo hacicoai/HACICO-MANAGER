@@ -7,7 +7,7 @@ import { computeDay, fmtCong, fmtMinutes, isWorkDay, mapLink, monthDays, shiftMo
 import { fmtDate, todayVN } from "@/lib/format";
 
 export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
-  const [{ supabase, me }, lk, sp] = await Promise.all([getMe(), getLookups(), searchParams]);
+  const [{ supabase, me, can }, lk, sp] = await Promise.all([getMe(), getLookups(), searchParams]);
   const today = todayVN();
   const month = monthParam(sp.m, today.slice(0, 7));
   const days = monthDays(month);
@@ -19,7 +19,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const t = todayRows[0];
   const sum = summarize(rows, days, s, today);
   const by = new Map(rows.map((r) => [r.work_date, r]));
-  const lead = me.role !== "staff";
+  const lead = can("attendance.view");
   const projectName = (id: string | null) => lk.projects.find((p) => p.id === id)?.name;
   const [y, m] = month.split("-");
   const shown = days.filter((d) => d <= today && (by.has(d) || isWorkDay(d, s))).reverse();
@@ -86,7 +86,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
             {!shown.length && <tr><td colSpan={5} className="empty">Chưa có dữ liệu tháng này</td></tr>}
           </tbody>
         </table>
-        <p className="meta" style={{ marginTop: 8 }}>Bấm vào giờ để xem vị trí lúc chấm trên bản đồ. Quên chấm hoặc chấm sai, báo Giám đốc sửa.</p>
+        <p className="meta" style={{ marginTop: 8 }}>Bấm vào giờ để xem vị trí lúc chấm trên bản đồ. Quên chấm hoặc chấm sai, báo quản lý sửa.</p>
       </section>
     </>
   );

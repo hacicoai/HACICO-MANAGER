@@ -26,8 +26,8 @@ function Cell({ a, d, today, s }: { a: Attendance | undefined; d: string; today:
 }
 
 export default async function TeamAttendance({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
-  const [{ supabase, me }, lk, sp] = await Promise.all([getMe(), getLookups(), searchParams]);
-  if (me.role === "staff") redirect("/attendance");
+  const [{ supabase, can }, lk, sp] = await Promise.all([getMe(), getLookups(), searchParams]);
+  if (!can("attendance.view")) redirect("/attendance");
   const today = todayVN();
   const month = monthParam(sp.m, today.slice(0, 7));
   const days = monthDays(month);
@@ -42,7 +42,6 @@ export default async function TeamAttendance({ searchParams }: { searchParams: P
   const todayBy = new Map(todayRows.map((r) => [r.user_id, r]));
   const inCount = todayRows.filter((r) => r.check_in).length;
   const [y, m] = month.split("-");
-  const isAdmin = me.role === "admin";
 
   return (
     <>
@@ -136,7 +135,7 @@ export default async function TeamAttendance({ searchParams }: { searchParams: P
         </div>
       </section>
 
-      {isAdmin && (
+      {can("attendance.edit") && (
         <div className="grid2">
           <section className="panel">
             <h2>Sửa hoặc bổ sung chấm công</h2>

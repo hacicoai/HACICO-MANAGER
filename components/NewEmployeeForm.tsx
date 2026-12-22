@@ -1,9 +1,11 @@
 "use client";
 import { useActionState } from "react";
 import { createEmployee } from "@/app/actions";
+import UserGroups from "@/components/UserGroups";
+import type { PermGroup } from "@/lib/perms";
 import { ROLES, type Department } from "@/lib/types";
 
-export default function NewEmployeeForm({ departments }: { departments: Department[] }) {
+export default function NewEmployeeForm({ departments, isAdmin, groups }: { departments: Department[]; isAdmin: boolean; groups: PermGroup[] | null }) {
   const [state, action, pending] = useActionState(createEmployee, null);
   return (
     <form action={action} className="f">
@@ -23,13 +25,14 @@ export default function NewEmployeeForm({ departments }: { departments: Departme
             {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
         </label>
-        <label>
-          Quyền
+        {isAdmin && <label>
+          Chức vụ
           <select name="role" defaultValue="staff">
             {ROLES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
           </select>
-        </label>
+        </label>}
       </div>
+      {isAdmin && <UserGroups groups={groups} />}
       <label>Số điện thoại<input name="phone" type="tel" /></label>
       {state?.error && <p className="msg err">{state.error}</p>}
       {state?.ok && <p className="msg">{state.ok} Gửi email và mật khẩu này cho nhân viên để đăng nhập.</p>}

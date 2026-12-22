@@ -7,7 +7,9 @@ import { notify } from "@/lib/notify";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { todayVN } from "@/lib/format";
-import { assigneesOf, STATUSES, type Status, type Task } from "@/lib/types";
+import { cleanPerms, DEFAULT_PERMS, permsOf, type Perm, type PermGroup } from "@/lib/perms";
+import { loadPermGroups } from "@/lib/perms-data";
+import { assigneesOf, STATUSES, type Role, type Status, type Task } from "@/lib/types";
 import type { TaskGroup } from "@/lib/groups";
 import { hasTarget, recipients, type NoticeData, type NoticeGroup, type NoticeRow, type Targets } from "@/lib/notices";
 import { loadNotices } from "@/lib/notices-data";
@@ -27,9 +29,9 @@ function addMonth(iso: string | null): string | null {
   return dt.toISOString().slice(0, 10);
 }
 
-async function requireLead() {
+async function requirePerm(p: Perm) {
   const ctx = await getMe();
-  if (ctx.me.role === "staff") throw new Error("Bạn không có quyền thực hiện thao tác này.");
+  if (!ctx.can(p)) throw new Error("Bạn không có quyền thực hiện thao tác này.");
   return ctx;
 }
 async function requireAdmin() {
@@ -259,7 +261,7 @@ function projectFields(f: FormData) {
   };
 }
 export async function createProject(f: FormData) {
-  const { supabase } = await requireLead();
+  const { supabase } = await requirePerm("project.manage");
   const fields = projectFields(f);
   if (!fields.name) throw new Error("Chưa nhập tên dự án.");
   const { data, error } = await supabase.from("projects").insert(fields).select("id").single();
@@ -269,14 +271,14 @@ export async function createProject(f: FormData) {
   redirect("/projects");
 }
 // Lưu danh sách "Người được xem dự án này" (bỏ qua nếu chưa chạy SQL 005)
-async function saveViewers(supabase: Awaited<ReturnType<typeof requireLead>>["supabase"], projectId: string, f: FormData) {
+async function saveViewers(supabase: Awaited<ReturnType<typeof getMe>>["supabase"], projectId: string, f: FormData) {
   const ids = [...new Set(f.getAll("viewers").map(String).filter(Boolean))];
   const { error } = await supabase.from("project_viewers").delete().eq("project_id", projectId);
   if (error) return;
   if (ids.length) await supabase.from("project_viewers").insert(ids.map((user_id) => ({ project_id: projectId, user_id })));
 }
 export async function updateProject(id: string, f: FormData) {
-  const { supabase } = await requireLead();
+  const { supabase } = await requirePerm("project.manage");
   const { error } = await supabase.from("projects").update(projectFields(f)).eq("id", id);
   if (error) throw new Error(error.message);
   await saveViewers(supabase, id, f);
@@ -284,14 +286,14 @@ export async function updateProject(id: string, f: FormData) {
   redirect("/projects");
 }
 export async function setProjectStage(id: string, stageId: string) {
-  const { supabase, me } = await requireLead();
+  const { supabase, me } = await requirePerm("project.manage");
   const { data: p } = await supabase.from("projects").update({ stage_id: stageId }).eq("id", id).select("name, manager_id").single();
   const { data: s } = await supabase.from("stages").select("name").eq("id", stageId).single();
   if (p) await notify([p.manager_id], { title: `${p.name}: chuyển sang giai đoạn "${s?.name ?? ""}"` }, me.id);
   revalidatePath("/projects");
 }
 export async function archiveProject(id: string) {
-  const { supabase } = await requireLead();
+  const { supabase } = await requirePerm("project.manage");
   await supabase.from("projects").update({ archived: true }).eq("id", id);
   revalidatePath("/", "layout");
   redirect("/projects");
@@ -299,11 +301,9 @@ export async function archiveProject(id: string) {
 
 // ---------- Quản trị ----------
 export async function createEmployee(_: unknown, f: FormData) {
-  try {
-    await requireAdmin();
-  } catch (e) {
-    return { error: (e as Error).message };
-  }
+  const { me, can } = await getMe();
+  if (!can("people.manage")) return { error: "Bạn không có quyền thêm nhân viên." };
+  const isAdmin = me.role === "admin";
   const email = str(f, "email").toLowerCase();
   const password = str(f, "password");
   const full_name = str(f, "full_name");
@@ -324,20 +324,32 @@ export async function createEmployee(_: unknown, f: FormData) {
       job_title: str(f, "job_title"),
       phone: str(f, "phone"),
       department_id: orNull(str(f, "department_id")),
-      role: str(f, "role") || "staff",
+      role: isAdmin ? str(f, "role") || "staff" : "staff", // chỉ Quản trị cấp được chức vụ
     })
     .eq("id", data.user.id);
+  const groupErr = isAdmin ? await saveUserGroups(data.user.id, f) : null;
   revalidatePath("/admin");
+  if (groupErr) return { error: `Đã tạo tài khoản cho ${full_name} nhưng chưa thêm được vào nhóm quyền: ${groupErr}` };
   return { ok: `Đã tạo tài khoản cho ${full_name}.` };
 }
 
-export async function updateEmployee(id: string, f: FormData) {
-  const { me } = await requireAdmin();
+export async function updateEmployee(id: string, f: FormData): Promise<{ ok?: string; error?: string }> {
+  const { me, can } = await getMe();
+  if (!can("people.manage")) return { error: "Bạn không có quyền sửa nhân viên." };
   const admin = createAdminClient();
-  const role = str(f, "role") || "staff";
+  const isAdmin = me.role === "admin";
+  const { data: target } = await admin.from("profiles").select("id, role").eq("id", id).maybeSingle<{ id: string; role: Role }>();
+  if (!target) return { error: "Không tìm thấy nhân viên." };
+  if (!isAdmin && target.role === "admin") return { error: "Chỉ Quản trị sửa được tài khoản Quản trị." };
+  const role = isAdmin ? str(f, "role") || "staff" : target.role; // chỉ Quản trị đổi được chức vụ
   const active = f.get("active") === "on";
-  if (id === me.id && (role !== "admin" || !active)) throw new Error("Không thể tự bỏ quyền quản trị của chính mình.");
-  await admin
+  if (id === me.id && (role !== me.role || !active)) return { error: "Không thể tự khóa hoặc tự đổi chức vụ của chính mình." };
+  const pw = str(f, "new_password");
+  if (pw && pw.length < 6) return { error: "Mật khẩu tối thiểu 6 ký tự." };
+  if (pw && !isAdmin && id !== me.id && !(await canResetPassword(target))) {
+    return { error: "Người này có quyền mà bạn không có, chỉ Quản trị đặt lại được mật khẩu." };
+  }
+  const { error } = await admin
     .from("profiles")
     .update({
       full_name: str(f, "full_name"),
@@ -348,17 +360,92 @@ export async function updateEmployee(id: string, f: FormData) {
       active,
     })
     .eq("id", id);
-  const pw = str(f, "new_password");
+  if (error) return { error: error.message };
   if (pw) {
-    if (pw.length < 6) throw new Error("Mật khẩu tối thiểu 6 ký tự.");
-    await admin.auth.admin.updateUserById(id, { password: pw });
+    const r = await admin.auth.admin.updateUserById(id, { password: pw });
+    if (r.error) return { error: `Đã lưu thông tin nhưng chưa đổi được mật khẩu: ${r.error.message}` };
+  }
+  const groupErr = isAdmin && f.get("had_groups") ? await saveUserGroups(id, f) : null;
+  if (groupErr) return { error: `Đã lưu thông tin nhưng chưa lưu được nhóm quyền: ${groupErr}` };
+  revalidatePath("/", "layout");
+  return { ok: "Đã lưu." };
+}
+
+// Biết mật khẩu là dùng được quyền của người đó, nên chỉ cho đặt lại khi mình đã có đủ các quyền ấy
+async function canResetPassword(target: { id: string; role: Role }) {
+  const { can } = await getMe();
+  const groups = await loadPermGroups(createAdminClient());
+  const theirs = groups ? permsOf(target, groups) : DEFAULT_PERMS[target.role];
+  return theirs.every(can);
+}
+
+/** Xếp một người vào các nhóm quyền đã tích trong biểu mẫu nhân viên (chỉ Quản trị) */
+async function saveUserGroups(userId: string, f: FormData): Promise<string | null> {
+  if (!f.get("had_groups")) return null;
+  const { supabase } = await requireAdmin();
+  const ids = [...new Set(f.getAll("perm_groups").map(String).filter(Boolean))];
+  const { data: old, error } = await supabase.from("permission_group_members").select("group_id").eq("user_id", userId);
+  if (error) return error.message;
+  const had = (old ?? []).map((r) => r.group_id as string);
+  const add = ids.filter((x) => !had.includes(x));
+  const drop = had.filter((x) => !ids.includes(x));
+  if (add.length) {
+    const r = await supabase.from("permission_group_members").insert(add.map((group_id) => ({ group_id, user_id: userId })));
+    if (r.error) return r.error.message;
+  }
+  if (drop.length) {
+    const r = await supabase.from("permission_group_members").delete().eq("user_id", userId).in("group_id", drop);
+    if (r.error) return r.error.message;
+  }
+  return null;
+}
+
+// ---------- Phân quyền theo nhóm (cần SQL 012, chỉ Quản trị) ----------
+// Trả luôn danh sách mới để màn hình tự cập nhật, không chờ tải lại trang.
+type PermResult = { error?: string; data?: PermGroup[] | null };
+
+/** Sửa quyền của chức vụ / nhóm, hoặc tạo nhóm mới (id = null) */
+export async function savePermGroup(id: string | null, g: { name: string; perms: string[]; member_ids: string[] }): Promise<PermResult> {
+  const { supabase, me } = await getMe();
+  if (me.role !== "admin") return { error: "Chỉ Quản trị phân quyền được." };
+  const name = g.name.trim();
+  if (!name) return { error: "Chưa nhập tên nhóm." };
+  const all = await loadPermGroups(supabase);
+  if (!all) return { error: "Chưa đọc được nhóm quyền. Thử lại sau." };
+  const cur = id ? all.find((x) => x.id === id) : undefined;
+  if (id && !cur) return { error: "Không tìm thấy nhóm, có thể đã bị xóa." };
+  if (all.some((x) => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) return { error: `Đã có nhóm tên “${name}”.` };
+  const perms = cleanPerms(g.perms);
+  const { data, error } = id
+    ? await supabase.from("permission_groups").update(cur!.role ? { perms } : { name, perms }).eq("id", id).select("id").maybeSingle()
+    : await supabase.from("permission_groups").insert({ name, perms }).select("id").single();
+  if (error || !data) return { error: error?.message ?? "Chưa lưu được, thử lại." };
+  if (!cur?.role) {
+    const had = cur?.member_ids ?? [];
+    const add = [...new Set(g.member_ids)].filter((x) => !had.includes(x));
+    const drop = had.filter((x) => !g.member_ids.includes(x));
+    const rs = [
+      add.length ? await supabase.from("permission_group_members").insert(add.map((user_id) => ({ group_id: data.id, user_id }))) : null,
+      drop.length ? await supabase.from("permission_group_members").delete().eq("group_id", data.id).in("user_id", drop) : null,
+    ];
+    const bad = rs.find((r) => r?.error)?.error;
+    if (bad) return { error: `Đã lưu quyền nhưng chưa lưu được người trong nhóm: ${bad.message}`, data: await loadPermGroups(supabase) };
   }
   revalidatePath("/", "layout");
-  redirect("/admin");
+  return { data: await loadPermGroups(supabase) };
+}
+
+export async function deletePermGroup(id: string): Promise<PermResult> {
+  const { supabase, me } = await getMe();
+  if (me.role !== "admin") return { error: "Chỉ Quản trị phân quyền được." };
+  const { data, error } = await supabase.from("permission_groups").delete().eq("id", id).is("role", null).select("id");
+  if (error || !data?.length) return { error: error?.message ?? "Không tìm thấy nhóm, có thể đã bị xóa." };
+  revalidatePath("/", "layout");
+  return { data: await loadPermGroups(supabase) };
 }
 
 export async function saveDepartment(f: FormData) {
-  const { supabase } = await requireAdmin();
+  const { supabase } = await requirePerm("catalog.manage");
   const id = str(f, "id");
   const name = str(f, "name");
   if (f.get("delete") === "1" && id) await supabase.from("departments").delete().eq("id", id);
@@ -367,7 +454,7 @@ export async function saveDepartment(f: FormData) {
   revalidatePath("/", "layout");
 }
 export async function saveStage(f: FormData) {
-  const { supabase } = await requireAdmin();
+  const { supabase } = await requirePerm("catalog.manage");
   const id = str(f, "id");
   const name = str(f, "name");
   if (f.get("delete") === "1" && id) await supabase.from("stages").delete().eq("id", id);
@@ -377,7 +464,7 @@ export async function saveStage(f: FormData) {
 }
 
 export async function saveWorkflow(f: FormData) {
-  const { supabase } = await requireAdmin();
+  const { supabase } = await requirePerm("catalog.manage");
   const id = str(f, "id");
   const name = str(f, "name");
   const position = Number(str(f, "position")) || 0;
@@ -390,7 +477,7 @@ export async function saveWorkflow(f: FormData) {
 }
 
 export async function saveProjectKind(f: FormData) {
-  const { supabase } = await requireAdmin();
+  const { supabase } = await requirePerm("catalog.manage");
   const id = str(f, "id");
   const name = str(f, "name");
   const position = Number(str(f, "position")) || 0;
@@ -461,7 +548,7 @@ export async function checkOut(pos: Pos): Promise<{ ok: boolean; error?: string 
 }
 
 export async function saveAttendanceSettings(f: FormData) {
-  const { supabase } = await requireAdmin();
+  const { supabase } = await requirePerm("attendance.edit");
   const days = f.getAll("work_days").map(String).filter((d) => /^[1-7]$/.test(d));
   const { error } = await supabase.from("attendance_settings").upsert({
     id: 1,
@@ -475,9 +562,9 @@ export async function saveAttendanceSettings(f: FormData) {
   revalidatePath("/attendance", "layout");
 }
 
-// Quản trị sửa / bổ sung chấm công (quên bấm, đi công tác...)
+// Sửa / bổ sung chấm công (quên bấm, đi công tác...)
 export async function adminSetAttendance(f: FormData) {
-  const { me } = await requireAdmin();
+  const { me } = await requirePerm("attendance.edit");
   const admin = createAdminClient();
   const userId = str(f, "user_id");
   const date = str(f, "work_date");
@@ -526,10 +613,15 @@ export async function stopTimer(): Promise<{ ok: boolean; error?: string }> {
   return { ok: true };
 }
 
-// Giám đốc xóa lần bấm giờ sai (VD quên dừng qua đêm)
+// Xóa lần bấm giờ sai (VD quên dừng qua đêm)
 export async function deleteTimeEntry(id: string) {
-  await requireAdmin();
-  await createAdminClient().from("time_entries").delete().eq("id", id);
+  const { supabase } = await requirePerm("time.edit");
+  const admin = createAdminClient();
+  // chỉ xóa được trong việc mình xem được
+  const { data: e } = await admin.from("time_entries").select("task_id").eq("id", id).maybeSingle();
+  const { data: t } = e ? await supabase.from("tasks").select("id").eq("id", e.task_id).maybeSingle() : { data: null };
+  if (!t) throw new Error("Không tìm thấy lần bấm giờ này.");
+  await admin.from("time_entries").delete().eq("id", id);
   revalidatePath("/", "layout");
 }
 
@@ -555,7 +647,7 @@ export async function saveDailyReport(f: FormData) {
 }
 
 export async function addReportComment(reportId: string, f: FormData) {
-  const { me } = await requireLead();
+  const { me } = await requirePerm("time.view");
   const body = str(f, "body");
   if (!body) return;
   const admin = createAdminClient();
@@ -707,8 +799,8 @@ async function noticeAudience(t: Targets) {
 
 /** Đăng thông báo mới (id = null) hoặc sửa thông báo đã đăng */
 export async function saveNotice(id: string | null, n: { title: string; body: string } & Targets): Promise<NoticeResult> {
-  const { supabase, me } = await getMe();
-  if (me.role === "staff") return { error: "Chỉ Quản trị và trưởng phòng đăng được thông báo." };
+  const { supabase, me, can } = await getMe();
+  if (!can("notice.post")) return { error: "Bạn chưa có quyền đăng thông báo." };
   const title = n.title.trim();
   const body = n.body.trim();
   if (!title) return { error: "Chưa nhập tiêu đề." };
