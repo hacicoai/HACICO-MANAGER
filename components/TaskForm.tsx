@@ -1,7 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { unstable_rethrow } from "next/navigation";
+import AssigneePicker from "@/components/AssigneePicker";
 import { flatten, indentName, type TaskGroup } from "@/lib/groups";
-import { PRIORITIES, STATUSES, type Department, type Profile, type Project, type Task } from "@/lib/types";
+import { assigneesOf, PRIORITIES, STATUSES, type Department, type Profile, type Project, type Task } from "@/lib/types";
 
 export default function TaskForm({
   action,
@@ -12,8 +14,9 @@ export default function TaskForm({
   groups,
   defaults,
   submitLabel,
+  onDone,
 }: {
-  action: (f: FormData) => void | Promise<void>;
+  action: (f: FormData) => Promise<{ error?: string }>;
   task?: Task;
   departments: Department[];
   people: Profile[];
@@ -21,6 +24,8 @@ export default function TaskForm({
   groups?: TaskGroup[] | null; // null = chưa chạy SQL 010
   defaults?: Partial<Task>;
   submitLabel: string;
+  /** Gọi khi lưu xong mà không chuyển trang */
+  onDone?: (f: FormData) => void;
 }) {
   const t = { ...defaults, ...task };
   const [dept, setDept] = useState(t.department_id ?? "");
@@ -28,10 +33,35 @@ export default function TaskForm({
   const [group, setGroup] = useState(t.group_id ?? "");
   const tree = flatten((groups ?? []).filter((g) => g.project_id === project));
   const [pct, setPct] = useState(t.progress ?? 0);
-  const [pending, setPending] = useState(false);
-  const active = people.filter((p) => p.active || p.id === t.assignee_id);
+  const [pending, start] = useTransition();
+  const [err, setErr] = useState("");
+  const [initial] = useState(() => assigneesOf({ assignee_id: t.assignee_id ?? null, assignee_ids: t.assignee_ids }));
+  const [who, setWho] = useState(initial);
+  const active = people.filter((p) => p.active || initial.includes(p.id));
+  const pick = (ids: string[]) => {
+    // người đầu tiên được chọn quyết định phòng ban gợi ý
+    const d = !who.length && people.find((x) => x.id === ids[0])?.department_id;
+    if (d) setDept(d);
+    setWho(ids);
+  };
+  // Tự gửi (không dùng action của form) để khi có lỗi vẫn giữ nguyên những gì đã nhập
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setErr("");
+    start(async () => {
+      try {
+        const r = await action(f);
+        if (r?.error) setErr(r.error);
+        else onDone?.(f);
+      } catch (x) {
+        unstable_rethrow(x);
+        setErr("Mất kết nối, chưa lưu được. Thử lại sau.");
+      }
+    });
+  };
   return (
-    <form action={action} className="f panel" onSubmit={() => setPending(true)}>
+    <form className="f panel" onSubmit={submit}>
       <label>
         Tên công việc *
         <input name="title" defaultValue={t.title ?? ""} required autoFocus={!task} />
@@ -58,21 +88,11 @@ export default function TaskForm({
           </select>
         </label>
         <label>
-          Người phụ trách
-          <select
-            name="assignee_id"
-            defaultValue={t.assignee_id ?? ""}
-            onChange={(e) => {
-              const p = people.find((x) => x.id === e.target.value);
-              if (p?.department_id) setDept(p.department_id);
-            }}
-          >
-            <option value="">(Chưa giao)</option>
-            {active.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.full_name}
-                {p.job_title ? ` – ${p.job_title}` : ""}
-              </option>
+          Phòng ban
+          <select name="department_id" value={dept} onChange={(e) => setDept(e.target.value)}>
+            <option value="">(Không)</option>
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>{d.name}</option>
             ))}
           </select>
         </label>
@@ -89,22 +109,7 @@ export default function TaskForm({
           </select>
         </label>
       )}
-      <div className="two">
-        <label>
-          Giờ dự kiến (để so với giờ làm thực tế)
-          <input type="number" name="estimate_hours" min={0} step={0.5} inputMode="decimal" placeholder="VD: 8" defaultValue={t.estimate_hours ?? ""} />
-          {t.estimate_hours != null && <input type="hidden" name="had_est" value="1" />}
-        </label>
-        <label>
-          Phòng ban
-          <select name="department_id" value={dept} onChange={(e) => setDept(e.target.value)}>
-            <option value="">(Không)</option>
-            {departments.map((d) => (
-              <option key={d.id} value={d.id}>{d.name}</option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <AssigneePicker people={active} value={who} onChange={pick} />
       <div className="two">
         <label>
           Ngày bắt đầu
@@ -134,14 +139,22 @@ export default function TaskForm({
           </select>
         </label>
       </div>
-      <label>
-        Tiến độ: {pct}%
-        <input type="range" name="progress" min={0} max={100} step={10} value={pct} onChange={(e) => setPct(+e.target.value)} />
-      </label>
+      <div className="two">
+        <label>
+          Giờ dự kiến (để so với giờ làm thực tế)
+          <input type="number" name="estimate_hours" min={0} step={0.5} inputMode="decimal" placeholder="VD: 8" defaultValue={t.estimate_hours ?? ""} />
+          {t.estimate_hours != null && <input type="hidden" name="had_est" value="1" />}
+        </label>
+        <label>
+          Tiến độ: {pct}%
+          <input type="range" name="progress" min={0} max={100} step={10} value={pct} onChange={(e) => setPct(+e.target.value)} />
+        </label>
+      </div>
       <label className="check">
         <input type="checkbox" name="repeat_monthly" defaultChecked={t.repeat_monthly ?? false} />
         Lặp lại hằng tháng (ví dụ bảo trì định kỳ): khi hoàn thành sẽ tự tạo việc cho tháng sau
       </label>
+      {err && <p className="msg err" role="alert" style={{ margin: 0 }}>{err}</p>}
       <div className="acts">
         <button className="btn" disabled={pending}>{pending ? "Đang lưu…" : submitLabel}</button>
       </div>

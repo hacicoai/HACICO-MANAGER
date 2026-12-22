@@ -2,9 +2,9 @@
 import Link from "next/link";
 import { PinButton, PinMove, usePins } from "@/components/Pin";
 import { fmtDate, isLate } from "@/lib/format";
-import { STATUSES, type Task } from "@/lib/types";
+import { assigneesOf, STATUSES, type Task } from "@/lib/types";
 
-export type PinTask = Pick<Task, "id" | "title" | "assignee_id" | "project_id" | "due_date" | "status" | "progress">;
+export type PinTask = Pick<Task, "id" | "title" | "assignee_id" | "assignee_ids" | "project_id" | "due_date" | "status" | "progress">;
 
 // Danh sách việc đã ghim, hiện trên cùng bảng công việc; ↑ ↓ để xếp ưu tiên.
 export default function PinnedTasks({ pool, people, projects }: { pool: PinTask[]; people: Record<string, string>; projects: Record<string, string> }) {
@@ -34,7 +34,7 @@ export default function PinnedTasks({ pool, people, projects }: { pool: PinTask[
                     <Link href={`/tasks/${t.id}`}>{t.title}</Link>
                   </span>
                 </td>
-                <td data-l="Thực hiện">{(t.assignee_id && people[t.assignee_id]) || "—"}</td>
+                <td data-l="Thực hiện">{assigneesOf(t).map((id) => people[id]).filter(Boolean).join(", ") || "—"}</td>
                 <td data-l="Dự án">{(t.project_id && projects[t.project_id]) || "—"}</td>
                 <td data-l="Kết thúc" className={t.status !== "done" && isLate(t) ? "late" : ""}>{t.due_date ? fmtDate(t.due_date) : "—"}</td>
                 <td data-l="Trạng thái">{st?.label}</td>

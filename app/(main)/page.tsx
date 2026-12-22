@@ -22,7 +22,7 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
   // Chỉ gửi xuống trình duyệt vài trường cần cho danh sách ghim. Dạng bảng có nút ghim
   // ở mọi dòng nên gửi cả danh sách; dạng thẻ chỉ cần các việc đang ghim.
   const pool: PinTask[] = pinIds
-    ? [...(kanban ? tasks.filter((t) => pinIds.includes(t.id)) : tasks), ...extra].map(({ id, title, assignee_id, project_id, due_date, status, progress }) => ({ id, title, assignee_id, project_id, due_date, status, progress }))
+    ? [...(kanban ? tasks.filter((t) => pinIds.includes(t.id)) : tasks), ...extra].map(({ id, title, assignee_id, assignee_ids, project_id, due_date, status, progress }) => ({ id, title, assignee_id, assignee_ids, project_id, due_date, status, progress }))
     : [];
   const viewHref = (v: string) => {
     const n = new URLSearchParams(Object.entries(f).filter(([k, x]) => k !== "view" && typeof x === "string" && x) as [string, string][]);

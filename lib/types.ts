@@ -33,7 +33,8 @@ export type Task = {
   description: string;
   project_id: string | null;
   department_id: string | null;
-  assignee_id: string | null;
+  assignee_id: string | null; // người đầu tiên trong assignee_ids
+  assignee_ids?: string[]; // chưa có khi chưa chạy SQL 009
   created_by: string | null;
   start_date?: string | null;
   due_date: string | null;
@@ -47,6 +48,11 @@ export type Task = {
   created_at: string;
   updated_at: string;
 };
+
+/** Mọi người phụ trách của một việc (vẫn đúng khi chưa chạy SQL 009) */
+export function assigneesOf(t: { assignee_id: string | null; assignee_ids?: string[] | null }): string[] {
+  return t.assignee_ids ?? (t.assignee_id ? [t.assignee_id] : []);
+}
 
 export const STATUSES: { key: Status; label: string; color: string }[] = [
   { key: "todo", label: "Cần làm", color: "#9fb3ad" },

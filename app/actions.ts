@@ -7,7 +7,7 @@ import { notify } from "@/lib/notify";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { todayVN } from "@/lib/format";
-import { STATUSES, type Status, type Task } from "@/lib/types";
+import { assigneesOf, STATUSES, type Status, type Task } from "@/lib/types";
 import type { TaskGroup } from "@/lib/groups";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -51,12 +51,14 @@ export async function signOut() {
 
 // ---------- Công việc ----------
 function taskFields(f: FormData) {
+  const assignee_ids = [...new Set(f.getAll("assignee_ids").map(String).filter(Boolean))];
   return {
     title: str(f, "title"),
     description: str(f, "description"),
     project_id: orNull(str(f, "project_id")),
     department_id: orNull(str(f, "department_id")),
-    assignee_id: orNull(str(f, "assignee_id")),
+    assignee_id: assignee_ids[0] ?? null,
+    assignee_ids,
     due_date: orNull(str(f, "due_date")),
     priority: str(f, "priority") || "normal",
     status: (str(f, "status") || "todo") as Status,
@@ -71,29 +73,56 @@ function taskFields(f: FormData) {
   };
 }
 
-export async function createTask(f: FormData) {
+type TaskFields = ReturnType<typeof taskFields>;
+type SaveResult = { data: Task | null; error: { code: string; message: string } | null };
+
+// Chưa chạy SQL 009 thì chưa có cột assignee_ids: giao một người vẫn lưu được như cũ,
+// giao nhiều người thì báo rõ thay vì âm thầm bỏ bớt người.
+async function saveTask(fields: TaskFields, run: (x: Partial<TaskFields>) => PromiseLike<SaveResult>): Promise<SaveResult> {
+  const r = await run(fields);
+  if (r.error?.code !== "PGRST204" || !r.error.message.includes("assignee_ids")) return r;
+  const { assignee_ids, ...old } = fields;
+  if (assignee_ids.length > 1) {
+    return { data: null, error: { code: "NEED_009", message: "Chưa giao được cho nhiều người: Giám đốc cần chạy SQL 009 trong Supabase." } };
+  }
+  return run(old);
+}
+
+async function insertTask(f: FormData): Promise<{ id: string } | { error: string }> {
   const { supabase, me } = await getMe();
   const fields = taskFields(f);
-  if (!fields.title) throw new Error("Chưa nhập tên công việc.");
-  const { data, error } = await supabase
-    .from("tasks")
-    .insert({ ...fields, created_by: me.id })
-    .select()
-    .single<Task>();
-  if (error) throw new Error(error.message);
-  await notify([data.assignee_id], { title: `${me.full_name} giao việc cho bạn`, body: data.title, taskId: data.id }, me.id);
+  if (!fields.title) return { error: "Chưa nhập tên công việc." };
+  const { data, error } = await saveTask(fields, (x) =>
+    supabase.from("tasks").insert({ ...x, created_by: me.id }).select().single<Task>()
+  );
+  if (error || !data) return { error: error?.message ?? "Chưa lưu được, thử lại." };
+  await notify(assigneesOf(data), { title: `${me.full_name} giao việc cho bạn`, body: data.title, taskId: data.id }, me.id);
   revalidatePath("/", "layout");
-  redirect(`/tasks/${data.id}`);
+  return { id: data.id };
+}
+
+export async function createTask(f: FormData): Promise<{ error?: string }> {
+  const r = await insertTask(f);
+  if ("error" in r) return r;
+  redirect(`/tasks/${r.id}`);
+}
+
+/** Giao việc xong ở lại trang đang xem (dùng ở trang Công trình) */
+export async function createTaskHere(f: FormData): Promise<{ error?: string }> {
+  const r = await insertTask(f);
+  return "error" in r ? r : {};
 }
 
 async function afterChange(before: Task, after: Task, actor: { id: string; full_name: string }) {
-  if (after.assignee_id && after.assignee_id !== before.assignee_id) {
-    await notify([after.assignee_id], { title: `${actor.full_name} giao việc cho bạn`, body: after.title, taskId: after.id }, actor.id);
+  const had = assigneesOf(before);
+  const added = assigneesOf(after).filter((x) => !had.includes(x));
+  if (added.length) {
+    await notify(added, { title: `${actor.full_name} giao việc cho bạn`, body: after.title, taskId: after.id }, actor.id);
   }
   if (after.status !== before.status) {
     const label = statusLabel(after.status);
     await notify(
-      [after.created_by, after.assignee_id],
+      [after.created_by, ...assigneesOf(after)],
       {
         title: after.status === "review" ? `Việc chờ duyệt: ${after.title}` : `${actor.full_name} chuyển sang "${label}"`,
         body: after.title,
@@ -109,6 +138,7 @@ async function afterChange(before: Task, after: Task, actor: { id: string; full_
         project_id: after.project_id,
         department_id: after.department_id,
         assignee_id: after.assignee_id,
+        ...(after.assignee_ids ? { assignee_ids: after.assignee_ids } : {}),
         created_by: after.created_by,
         priority: after.priority,
         due_date: addMonth(after.due_date),
@@ -120,12 +150,15 @@ async function afterChange(before: Task, after: Task, actor: { id: string; full_
   }
 }
 
-export async function updateTask(id: string, f: FormData) {
+export async function updateTask(id: string, f: FormData): Promise<{ error?: string }> {
   const { supabase, me } = await getMe();
   const { data: before } = await supabase.from("tasks").select("*").eq("id", id).single<Task>();
-  if (!before) throw new Error("Không tìm thấy công việc.");
-  const { data: after, error } = await supabase.from("tasks").update(taskFields(f)).eq("id", id).select().single<Task>();
-  if (error || !after) throw new Error("Bạn không có quyền sửa công việc này.");
+  if (!before) return { error: "Không tìm thấy công việc." };
+  const { data: after, error } = await saveTask(taskFields(f), (x) =>
+    supabase.from("tasks").update(x).eq("id", id).select().single<Task>()
+  );
+  if (error?.code === "NEED_009") return { error: error.message };
+  if (error || !after) return { error: "Bạn không có quyền sửa công việc này." };
   await afterChange(before, after, me);
   revalidatePath("/", "layout");
   redirect(`/tasks/${id}`);
@@ -165,10 +198,10 @@ export async function addComment(taskId: string, f: FormData) {
   const body = str(f, "body");
   if (!body) return;
   await supabase.from("task_comments").insert({ task_id: taskId, author_id: me.id, body });
-  const { data: t } = await supabase.from("tasks").select("title, assignee_id, created_by").eq("id", taskId).single();
+  const { data: t } = await supabase.from("tasks").select("*").eq("id", taskId).single<Task>();
   const { data: others } = await supabase.from("task_comments").select("author_id").eq("task_id", taskId);
   await notify(
-    [t?.assignee_id, t?.created_by, ...(others ?? []).map((o) => o.author_id)],
+    [...(t ? assigneesOf(t) : []), t?.created_by, ...(others ?? []).map((o) => o.author_id)],
     { title: `${me.full_name} bình luận: ${t?.title ?? ""}`, body: body.slice(0, 140), taskId },
     me.id
   );
@@ -178,8 +211,8 @@ export async function addComment(taskId: string, f: FormData) {
 export async function addTaskFile(taskId: string, path: string, name: string) {
   const { supabase, me } = await getMe();
   await supabase.from("task_files").insert({ task_id: taskId, uploaded_by: me.id, path, name });
-  const { data: t } = await supabase.from("tasks").select("title, assignee_id, created_by").eq("id", taskId).single();
-  await notify([t?.assignee_id, t?.created_by], { title: `${me.full_name} thêm ảnh/tệp: ${t?.title ?? ""}`, body: name, taskId }, me.id);
+  const { data: t } = await supabase.from("tasks").select("*").eq("id", taskId).single<Task>();
+  await notify([...(t ? assigneesOf(t) : []), t?.created_by], { title: `${me.full_name} thêm ảnh/tệp: ${t?.title ?? ""}`, body: name, taskId }, me.id);
   revalidatePath(`/tasks/${taskId}`);
 }
 
@@ -468,7 +501,7 @@ const NEED_007 = "Chưa bật tính năng bấm giờ: Giám đốc cần chạy
 export async function startTimer(taskId: string): Promise<{ ok: boolean; error?: string }> {
   const { supabase, me } = await getMe();
   // chỉ bấm giờ được cho việc mình xem được
-  const { data: t } = await supabase.from("tasks").select("id, status, assignee_id").eq("id", taskId).maybeSingle();
+  const { data: t } = await supabase.from("tasks").select("*").eq("id", taskId).maybeSingle<Task>();
   if (!t) return { ok: false, error: "Không tìm thấy công việc." };
   if (t.status === "done") return { ok: false, error: "Việc này đã hoàn thành, không bấm giờ được nữa." };
   const admin = createAdminClient();
@@ -477,7 +510,7 @@ export async function startTimer(taskId: string): Promise<{ ok: boolean; error?:
   if (stop.error) return { ok: false, error: NEED_007 };
   const { error } = await admin.from("time_entries").insert({ user_id: me.id, task_id: taskId, started_at: now });
   if (error) return { ok: false, error: error.message };
-  if (t.status === "todo" && t.assignee_id === me.id) await admin.from("tasks").update({ status: "doing" }).eq("id", taskId);
+  if (t.status === "todo" && assigneesOf(t).includes(me.id)) await admin.from("tasks").update({ status: "doing" }).eq("id", taskId);
   revalidatePath("/", "layout");
   return { ok: true };
 }

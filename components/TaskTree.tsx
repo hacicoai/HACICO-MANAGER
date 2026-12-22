@@ -1,7 +1,7 @@
 "use client";
-import Link from "next/link";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { createTaskGroup, deleteTaskGroup, moveTaskGroup, renameTaskGroup, setTaskGroupOrder, setTasksGroup } from "@/app/actions";
+import { useAssign } from "@/components/AssignDialog";
 import { usePins } from "@/components/Pin";
 import { childrenOf, flatten, indentName, subtree, type TaskGroup } from "@/lib/groups";
 
@@ -75,6 +75,7 @@ export default function TaskTree({ projectId, groups: groups0, tasks, canManage,
   };
   const open = (id: string | null) => id && setClosed(closed.filter((x) => x !== id));
 
+  const assign = useAssign();
   const pins = usePins("task");
   const groupOf = (t: TreeTask) => {
     const g = inGroup[t.id] ?? null;
@@ -204,7 +205,16 @@ export default function TaskTree({ projectId, groups: groups0, tasks, canManage,
               </button>
               <span className="meta">{L.length ? `${done}/${L.length} việc xong · ${pct}%` : "Chưa có việc"}</span>
               <span className="acts grpacts">
-                <Link href={`/tasks/new?project=${projectId}&group=${g.id}`} className="btn ghost sm">+ Việc</Link>
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  onClick={() => {
+                    open(g.id);
+                    assign(projectId, { id: g.id, groups });
+                  }}
+                >
+                  + Việc
+                </button>
                 {canManage && (
                   <button type="button" className="btn ghost sm" aria-expanded={menu} aria-label={`Sửa nhóm ${g.name}`} title="Thêm nhóm con, đổi tên, chuyển, xóa" onClick={() => setEdit(menu ? null : { mode: "menu", id: g.id })}>⋯</button>
                 )}

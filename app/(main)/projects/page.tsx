@@ -1,15 +1,16 @@
 import Link from "next/link";
+import { AssignButton, AssignDone, AssignScope } from "@/components/AssignDialog";
 import { PinButton, PinMove, PinScope, PinSorted } from "@/components/Pin";
 import ProjectPanel, { PanelToggle, ToggleAll } from "@/components/ProjectPanel";
 import StageBar from "@/components/StageBar";
 import TaskToggle from "@/components/TaskToggle";
 import TaskTree from "@/components/TaskTree";
 import { getLookups, getMe } from "@/lib/data";
-import { fmtDate, isLate, stagePct } from "@/lib/format";
+import { fmtDate, isLate, stagePct, todayVN } from "@/lib/format";
 import { getGroups } from "@/lib/groups";
 import { getPins } from "@/lib/pins";
 import { loadTasks } from "@/lib/tasks";
-import { STATUSES, type Task } from "@/lib/types";
+import { assigneesOf, STATUSES, type Task } from "@/lib/types";
 
 function Track({ L }: { L: Task[] }) {
   const n = L.length || 1;
@@ -34,6 +35,7 @@ export default async function Projects() {
   const projects = lk.projects;
   return (
     <PinScope project={pinP} task={pinT}>
+    <AssignScope groups={groups} departments={lk.departments} people={lk.people} projects={projects} defaults={{ department_id: me.department_id, due_date: todayVN(7) }}>
       <div className="head">
         <h1>Công trình</h1>
         <div className="acts">
@@ -94,7 +96,7 @@ export default async function Projects() {
               keep={groups !== null && (canManage || groups.some((g) => g.project_id === p.id))}
               actions={
                 <>
-                  <Link href={`/tasks/new?project=${p.id}`} className="btn ghost sm">+ Giao việc cho công trình này</Link>
+                  <AssignButton projectId={p.id} />
                   <Link href={`/?project=${p.id}`} className="btn ghost sm">Xem trên bảng</Link>
                   {lead && <Link href={`/projects/${p.id}`} className="btn ghost sm">Sửa</Link>}
                 </>
@@ -114,7 +116,7 @@ export default async function Projects() {
                     name: t.title,
                     done,
                     pct: tpct,
-                    canMove: lead || t.assignee_id === me.id || t.created_by === me.id,
+                    canMove: lead || assigneesOf(t).includes(me.id) || t.created_by === me.id,
                     title: (
                       <>
                         {pinT && <PinButton kind="task" id={t.id} />}
@@ -123,7 +125,7 @@ export default async function Projects() {
                     ),
                     cells: (
                       <>
-                        <td data-l="Phụ trách">{name(t.assignee_id) ?? "—"}</td>
+                        <td data-l="Phụ trách">{assigneesOf(t).map(name).filter(Boolean).join(", ") || "—"}</td>
                         <td data-l="Hạn" className={!done && isLate(t) ? "late" : ""}>{fmtDate(t.due_date) || "—"}</td>
                         <td data-l="Trạng thái">{STATUSES.find((s) => s.key === t.status)?.label}</td>
                         <td data-l="Hoàn thành">
@@ -140,12 +142,14 @@ export default async function Projects() {
                 })}
               />
             </TaskToggle>
+            <AssignDone projectId={p.id} />
             </div>
           </ProjectPanel>
         ) };
       })}
       />
       {!projects.length && <p className="empty">{me.role === "admin" ? "Chưa có công trình nào." : "Bạn chưa được giao công trình nào."}</p>}
+    </AssignScope>
     </PinScope>
   );
 }
