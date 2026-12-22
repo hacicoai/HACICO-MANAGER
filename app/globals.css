@@ -130,7 +130,7 @@ form.f label.check{display:flex;align-items:center;gap:8px;color:var(--ink);font
 .panel.compact .detail{display:none}
 .panel.compact .head{margin-bottom:4px}
 
-/* Ghim công trình / công việc */
+/* Ghim dự án / công việc */
 .pin{background:none;border:0;cursor:pointer;font-size:18px;line-height:1;color:#94a3b8;padding:4px 6px;min-height:auto}
 .pin.on{color:#f59e0b}
 .pin:disabled{opacity:.5}
@@ -142,6 +142,11 @@ form.f label.check{display:flex;align-items:center;gap:8px;color:var(--ink);font
 .panel.pinned{border-left:4px solid #f59e0b}
 .pinhead{font-size:14px;font-weight:700;color:var(--mute);margin:14px 0 8px;text-transform:uppercase;letter-spacing:.03em}
 .ttl{display:inline-flex;align-items:center;gap:2px}
+
+/* Hàng nút của dự án: luôn một dòng, màn hình hẹp thì vuốt ngang */
+.taskbar{flex-wrap:nowrap;overflow-x:auto;margin:6px -4px 0;padding:4px;scrollbar-width:thin}
+.taskbar .btn{flex:none;white-space:nowrap}
+.taskbar .slot{display:contents}
 
 /* Nhóm việc dạng cây */
 .tn>td:first-child{padding-left:calc(6px + var(--d,0)*24px);background:repeating-linear-gradient(to right,transparent 0 13px,var(--line) 13px 14px,transparent 14px 24px) 0 0/calc(var(--d,0)*24px) 100% no-repeat}

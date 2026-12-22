@@ -64,19 +64,19 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
         <ListEditor title="Phòng ban" items={lk.departments} action={saveDepartment} hint="Số bên trái là thứ tự hiển thị." />
         <ListEditor
           id="loai-cong-trinh"
-          title="Loại công trình"
+          title="Loại dự án"
           items={lk.kinds}
           action={saveProjectKind}
           addLabel="Tên loại mới…"
-          hint="Chọn khi tạo công trình. Số bên trái là thứ tự; loại đứng đầu là mặc định."
-          notice={sp.loai_dang_dung ? `Không xóa được: đang có ${sp.loai_dang_dung} công trình thuộc loại này. Hãy đổi loại cho các công trình đó trước.` : undefined}
+          hint="Chọn khi tạo dự án. Số bên trái là thứ tự; loại đứng đầu là mặc định."
+          notice={sp.loai_dang_dung ? `Không xóa được: đang có ${sp.loai_dang_dung} dự án thuộc loại này. Hãy đổi loại cho các dự án đó trước.` : undefined}
         />
       </div>
       <div className="grid2" id="quy-trinh">
         <section className="panel">
           <h2>Danh sách quy trình</h2>
           <p className="meta" style={{ marginTop: -6 }}>
-            Bấm <b>Các bước</b> để xem và sửa các bước của quy trình đó. Quy trình đứng đầu là mặc định khi tạo công trình. Xóa quy trình sẽ xóa luôn các bước của nó.
+            Bấm <b>Các bước</b> để xem và sửa các bước của quy trình đó. Quy trình đứng đầu là mặc định khi tạo dự án. Xóa quy trình sẽ xóa luôn các bước của nó.
           </p>
           {lk.workflows.map((w) => {
             const on = w.id === cur?.id;

@@ -6,7 +6,7 @@ import TaskForm from "@/components/TaskForm";
 import type { TaskGroup } from "@/lib/groups";
 import type { Department, Profile, Project, Task } from "@/lib/types";
 
-// Giao việc ngay trên trang Công trình: bấm nút thì mở hộp nhập, giao xong
+// Giao việc ngay trên trang Dự án: bấm nút thì mở hộp nhập, giao xong
 // hộp đóng lại và người dùng vẫn ở nguyên chỗ đang xem.
 type Into = { id: string; groups: TaskGroup[] }; // giao thẳng vào một nhóm việc
 const Ctx = createContext<{ open: (projectId: string, into?: Into) => void; done: { projectId: string; text: string } | null }>({ open: () => {}, done: null });
@@ -57,7 +57,7 @@ export function AssignScope({
     <Ctx.Provider value={{ open, done }}>
       {children}
       {projectId && (
-        <dialog ref={ref} className="dlg" aria-label="Giao việc cho công trình" onClose={() => setProjectId(null)}>
+        <dialog ref={ref} className="dlg" aria-label="Giao việc cho dự án" onClose={() => setProjectId(null)}>
           <div className="head">
             <h2>Giao việc: {projects.find((p) => p.id === projectId)?.name}</h2>
             <button type="button" className="btn ghost sm" onClick={() => ref.current?.close()}>✕ Đóng</button>
@@ -88,10 +88,10 @@ export const useAssign = () => useContext(Ctx).open;
 
 export function AssignButton({ projectId }: { projectId: string }) {
   const { open } = useContext(Ctx);
-  return <button type="button" className="btn ghost sm" onClick={() => open(projectId)}>+ Giao việc cho công trình này</button>;
+  return <button type="button" className="btn ghost sm" onClick={() => open(projectId)}>+ Giao việc</button>;
 }
 
-/** Dòng báo "Đã giao việc…" hiện trong đúng công trình vừa giao */
+/** Dòng báo "Đã giao việc…" hiện trong đúng dự án vừa giao */
 export function AssignDone({ projectId }: { projectId: string }) {
   const { done } = useContext(Ctx);
   if (done?.projectId !== projectId) return null;

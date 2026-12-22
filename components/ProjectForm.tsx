@@ -30,7 +30,7 @@ export default function ProjectForm({
   };
   return (
     <form action={action} className="f panel">
-      <label>Tên công trình *<input name="name" defaultValue={p?.name} required /></label>
+      <label>Tên dự án *<input name="name" defaultValue={p?.name} required /></label>
       <div className="two">
         <label>Chủ đầu tư / khách hàng<input name="client" defaultValue={p?.client} /></label>
         <label>Địa chỉ<input name="address" defaultValue={p?.address} /></label>
@@ -68,9 +68,9 @@ export default function ProjectForm({
         </select>
       </label>
       <fieldset style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "8px 12px" }}>
-        <legend>Người được xem công trình này</legend>
+        <legend>Người được xem dự án này</legend>
         <p className="meta" style={{ marginTop: 0 }}>
-          Người được chọn thấy công trình và mọi công việc của nó. Quản trị, người chịu trách nhiệm chính và người tạo công trình luôn thấy; người được giao việc thấy việc của mình.
+          Người được chọn thấy dự án và mọi công việc của nó. Quản trị, người chịu trách nhiệm chính và người tạo dự án luôn thấy; người được giao việc thấy việc của mình.
         </p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px" }}>
           {people.filter((x) => x.active && x.role !== "admin").map((x) => (

@@ -51,7 +51,7 @@ export default async function TaskPage({
   const rows: [string, React.ReactNode][] = [
     ["Người phụ trách", assigneesOf(t).map(name).join(", ") || "—"],
     ["Người giao", name(t.created_by)],
-    ["Công trình", project ? <Link href={`/projects#${project.id}`}>{project.name}</Link> : "—"],
+    ["Dự án", project ? <Link href={`/projects#${project.id}`}>{project.name}</Link> : "—"],
     ...(t.group_id && groups ? [["Nhóm việc", groupPath(groups, t.group_id)] as [string, React.ReactNode]] : []),
     ["Phòng ban", lk.departments.find((d) => d.id === t.department_id)?.name ?? "—"],
     ["Hạn", <span key="d" className={isLate(t) ? "late" : ""}>{fmtDate(t.due_date) || "—"}{isLate(t) ? " (trễ hạn)" : ""}</span>],

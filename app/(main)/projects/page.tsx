@@ -30,17 +30,17 @@ export default async function Projects() {
   const lead = me.role !== "staff";
   const name = (id: string | null) => lk.people.find((p) => p.id === id)?.full_name;
   const wfName = (id: string | null) => lk.workflows.find((w) => w.id === id)?.name;
-  // Danh sách công trình đã được lọc theo quyền xem (SQL 005): Quản trị thấy hết;
-  // người khác thấy công trình mình phụ trách / tạo / được cấp quyền xem / có việc của mình.
+  // Danh sách dự án đã được lọc theo quyền xem (SQL 005): Quản trị thấy hết;
+  // người khác thấy dự án mình phụ trách / tạo / được cấp quyền xem / có việc của mình.
   const projects = lk.projects;
   return (
     <PinScope project={pinP} task={pinT}>
     <AssignScope groups={groups} departments={lk.departments} people={lk.people} projects={projects} defaults={{ department_id: me.department_id, due_date: todayVN(7) }}>
       <div className="head">
-        <h1>Công trình</h1>
+        <h1>Dự án</h1>
         <div className="acts">
           {projects.length > 1 && <ToggleAll ids={projects.map((p) => p.id)} />}
-          {lead && <Link href="/projects/new" className="btn lime">+ Thêm công trình</Link>}
+          {lead && <Link href="/projects/new" className="btn lime">+ Thêm dự án</Link>}
         </div>
       </div>
       <div className="legend">
@@ -48,11 +48,11 @@ export default async function Projects() {
       </div>
       <PinSorted
         kind="project"
-        heads={{ pinned: "Đã ghim", rest: "Công trình khác" }}
+        heads={{ pinned: "Đã ghim", rest: "Dự án khác" }}
         items={projects.map((p) => {
         const L = tasks.filter((t) => t.project_id === p.id);
         const open = L.filter((t) => t.status !== "done");
-        // Hiện đủ mọi việc của công trình: việc đã ghim trên cùng, rồi việc đang mở, việc đã xong xếp cuối.
+        // Hiện đủ mọi việc của dự án: việc đã ghim trên cùng, rồi việc đang mở, việc đã xong xếp cuối.
         const all = [...open, ...L.filter((t) => t.status === "done")];
         const avg = L.length ? Math.round(L.reduce((a, t) => a + (t.status === "done" ? 100 : t.progress), 0) / L.length) : 0;
         const late = L.filter(isLate).length;
@@ -148,7 +148,7 @@ export default async function Projects() {
         ) };
       })}
       />
-      {!projects.length && <p className="empty">{me.role === "admin" ? "Chưa có công trình nào." : "Bạn chưa được giao công trình nào."}</p>}
+      {!projects.length && <p className="empty">{me.role === "admin" ? "Chưa có dự án nào." : "Bạn chưa được giao dự án nào."}</p>}
     </AssignScope>
     </PinScope>
   );

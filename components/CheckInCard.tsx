@@ -66,7 +66,7 @@ export default function CheckInCard({
       </div>
       {!checkedIn && projects.length > 0 && (
         <select className="inp" value={project} onChange={(e) => setProject(e.target.value)} aria-label="Nơi làm việc hôm nay">
-          <option value="">Làm ở văn phòng / không theo công trình</option>
+          <option value="">Làm ở văn phòng / không theo dự án</option>
           {projects.map((p) => (
             <option key={p.id} value={p.id}>{p.name}</option>
           ))}

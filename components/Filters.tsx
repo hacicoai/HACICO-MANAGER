@@ -48,7 +48,7 @@ export default function Filters({
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm công việc…" aria-label="Tìm công việc" />
       {sel("user", "Tất cả nhân viên", [{ id: meId, name: "★ Việc của tôi" }, ...people])}
       {sel("dept", "Tất cả phòng ban", departments)}
-      {sel("project", "Tất cả công trình", projects)}
+      {sel("project", "Tất cả dự án", projects)}
       {sel("status", "Tất cả trạng thái", [
         { id: "open", name: "Chưa hoàn thành" },
         { id: "overdue", name: "⚠ Quá hạn" },

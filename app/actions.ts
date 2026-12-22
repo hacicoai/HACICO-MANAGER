@@ -109,7 +109,7 @@ export async function createTask(f: FormData): Promise<{ error?: string }> {
   redirect(`/tasks/${r.id}`);
 }
 
-/** Giao việc xong ở lại trang đang xem (dùng ở trang Công trình) */
+/** Giao việc xong ở lại trang đang xem (dùng ở trang Dự án) */
 export async function createTaskHere(f: FormData): Promise<{ error?: string }> {
   const r = await insertTask(f);
   return "error" in r ? r : {};
@@ -245,7 +245,7 @@ export async function sendTestPush() {
   await notify([me.id], { title: "Thông báo thử", body: "Điện thoại / máy tính này đã nhận được thông báo." });
 }
 
-// ---------- Công trình ----------
+// ---------- Dự án ----------
 function projectFields(f: FormData) {
   return {
     name: str(f, "name"),
@@ -261,14 +261,14 @@ function projectFields(f: FormData) {
 export async function createProject(f: FormData) {
   const { supabase } = await requireLead();
   const fields = projectFields(f);
-  if (!fields.name) throw new Error("Chưa nhập tên công trình.");
+  if (!fields.name) throw new Error("Chưa nhập tên dự án.");
   const { data, error } = await supabase.from("projects").insert(fields).select("id").single();
   if (error) throw new Error(error.message);
   await saveViewers(supabase, data.id, f);
   revalidatePath("/", "layout");
   redirect("/projects");
 }
-// Lưu danh sách "Người được xem công trình này" (bỏ qua nếu chưa chạy SQL 005)
+// Lưu danh sách "Người được xem dự án này" (bỏ qua nếu chưa chạy SQL 005)
 async function saveViewers(supabase: Awaited<ReturnType<typeof requireLead>>["supabase"], projectId: string, f: FormData) {
   const ids = [...new Set(f.getAll("viewers").map(String).filter(Boolean))];
   const { error } = await supabase.from("project_viewers").delete().eq("project_id", projectId);
@@ -566,7 +566,7 @@ export async function addReportComment(reportId: string, f: FormData) {
   revalidatePath("/time", "layout");
 }
 
-// ---------- Ghim công trình / công việc (mỗi người ghim riêng) ----------
+// ---------- Ghim dự án / công việc (mỗi người ghim riêng) ----------
 const NEED_008 = "Chưa bật tính năng ghim: Giám đốc cần chạy SQL 008 trong Supabase.";
 type PinKind = "project" | "task";
 
@@ -609,11 +609,11 @@ export async function setPinOrder(kind: PinKind, order: string[]): Promise<{ ok:
   return { ok: true };
 }
 
-// ---------- Nhóm việc trong công trình (cần SQL 010) ----------
+// ---------- Nhóm việc trong dự án (cần SQL 010) ----------
 type GroupResult = { ok: boolean; error?: string; group?: TaskGroup };
 const GROUP_COLS = "id, project_id, parent_id, name, position";
 const groupError = (m?: string) =>
-  !m || m.includes("row-level security") ? "Bạn không có quyền sửa nhóm việc của công trình này." : m;
+  !m || m.includes("row-level security") ? "Bạn không có quyền sửa nhóm việc của dự án này." : m.replaceAll("công trình", "dự án"); // câu báo lỗi trong SQL 010 còn dùng tên cũ
 
 /** Vị trí cuối cùng trong nhóm cha */
 async function nextGroupPosition(supabase: Awaited<ReturnType<typeof getMe>>["supabase"], projectId: string, parentId: string | null) {
@@ -693,7 +693,7 @@ export async function setTasksGroup(taskIds: string[], groupId: string | null): 
 // Mỗi thao tác trả luôn danh sách mới để màn hình tự cập nhật, không chờ tải lại trang.
 type NoticeResult = { error?: string; data?: NoticeData | null };
 const noticeError = (m?: string) =>
-  !m || m.includes("row-level security") ? "Bạn không có quyền làm thao tác này." : m;
+  !m || m.includes("row-level security") ? "Bạn không có quyền làm thao tác này." : m.replaceAll("công trình", "dự án"); // câu báo lỗi trong SQL 010 còn dùng tên cũ
 const noticeUrl = (id: string) => `/notices?id=${id}`;
 
 async function noticeAudience(t: Targets) {
