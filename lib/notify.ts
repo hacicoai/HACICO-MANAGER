@@ -34,9 +34,10 @@ export async function notifyNow(
   const ids = [...new Set(userIds.filter((x): x is string => !!x && x !== exceptUserId))];
   if (!ids.length) return;
   const admin = createAdminClient();
-  await admin.from("notifications").insert(
-    ids.map((user_id) => ({ user_id, task_id: n.taskId ?? null, title: n.title, body: n.body ?? "" }))
-  );
+  const rows = ids.map((user_id) => ({ user_id, task_id: n.taskId ?? null, title: n.title, body: n.body ?? "" }));
+  const { error } = await admin.from("notifications").insert(n.url ? rows.map((r) => ({ ...r, url: n.url })) : rows);
+  // chưa chạy SQL 011 thì chưa có cột url: vẫn lưu thông báo như cũ
+  if (error && n.url) await admin.from("notifications").insert(rows);
   if (!setup()) return;
   const { data: subs } = await admin.from("push_subscriptions").select("*").in("user_id", ids);
   const payload = JSON.stringify({

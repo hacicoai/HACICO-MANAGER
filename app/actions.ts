@@ -2,13 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getMe } from "@/lib/data";
+import { getLookups, getMe } from "@/lib/data";
 import { notify } from "@/lib/notify";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { todayVN } from "@/lib/format";
 import { assigneesOf, STATUSES, type Status, type Task } from "@/lib/types";
 import type { TaskGroup } from "@/lib/groups";
+import { hasTarget, recipients, type NoticeData, type NoticeGroup, type NoticeRow, type Targets } from "@/lib/notices";
+import { loadNotices } from "@/lib/notices-data";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const orNull = (v: string) => (v ? v : null);
@@ -685,4 +687,85 @@ export async function setTasksGroup(taskIds: string[], groupId: string | null): 
   const moved = (data ?? []).filter((t) => t.group_id === groupId).length;
   if (moved < taskIds.length) return { ok: false, error: `Có ${taskIds.length - moved} việc chưa chuyển được (không có quyền sửa, hoặc nhóm vừa bị xóa). Tải lại trang để xem danh sách mới nhất.` };
   return { ok: true };
+}
+
+// ---------- Bảng thông báo (cần SQL 011) ----------
+// Mỗi thao tác trả luôn danh sách mới để màn hình tự cập nhật, không chờ tải lại trang.
+type NoticeResult = { error?: string; data?: NoticeData | null };
+const noticeError = (m?: string) =>
+  !m || m.includes("row-level security") ? "Bạn không có quyền làm thao tác này." : m;
+const noticeUrl = (id: string) => `/notices?id=${id}`;
+
+async function noticeAudience(t: Targets) {
+  const { supabase } = await getMe();
+  const [{ people }, { data }] = await Promise.all([
+    getLookups(),
+    supabase.from("notice_groups").select("id, name, member_ids, created_by"),
+  ]);
+  return recipients(t, people, (data ?? []) as NoticeGroup[]).map((p) => p.id);
+}
+
+/** Đăng thông báo mới (id = null) hoặc sửa thông báo đã đăng */
+export async function saveNotice(id: string | null, n: { title: string; body: string } & Targets): Promise<NoticeResult> {
+  const { supabase, me } = await getMe();
+  if (me.role === "staff") return { error: "Chỉ Quản trị và trưởng phòng đăng được thông báo." };
+  const title = n.title.trim();
+  const body = n.body.trim();
+  if (!title) return { error: "Chưa nhập tiêu đề." };
+  if (!hasTarget(n)) return { error: "Chưa chọn nơi nhận thông báo." };
+  const targets: Targets = n.to_all
+    ? { to_all: true, department_ids: [], group_ids: [], user_ids: [] }
+    : { to_all: false, department_ids: n.department_ids, group_ids: n.group_ids, user_ids: n.user_ids };
+  let had: string[] = [];
+  if (id) {
+    const { data: before } = await supabase.from("announcements").select("*").eq("id", id).maybeSingle<NoticeRow>();
+    if (!before) return { error: "Không tìm thấy thông báo, có thể đã bị xóa." };
+    had = await noticeAudience(before);
+  }
+  const { data, error } = id
+    ? await supabase.from("announcements").update({ title, body, ...targets, edited_at: new Date().toISOString() }).eq("id", id).select("id").maybeSingle()
+    : await supabase.from("announcements").insert({ title, body, ...targets, author_id: me.id }).select("id").single();
+  if (error || !data) return { error: noticeError(error?.message) };
+  // Sửa thông báo thì chỉ báo chuông cho người mới được thêm
+  const fresh = (await noticeAudience(targets)).filter((x) => !had.includes(x));
+  await notify(fresh, { title: `Thông báo: ${title}`, body: body.slice(0, 140) || `${me.full_name} vừa đăng`, url: noticeUrl(data.id) }, me.id);
+  return { data: await loadNotices() };
+}
+
+export async function deleteNotice(id: string): Promise<NoticeResult> {
+  const { supabase } = await getMe();
+  const { data, error } = await supabase.from("announcements").delete().eq("id", id).select("id");
+  if (error || !data?.length) return { error: noticeError(error?.message) };
+  await createAdminClient().from("notifications").delete().eq("url", noticeUrl(id));
+  return { data: await loadNotices() };
+}
+
+/** Đánh dấu đã đọc, đồng thời tắt chuông của thông báo đó */
+export async function markNoticeRead(id: string): Promise<{ ok: boolean }> {
+  const { supabase, me } = await getMe();
+  const [r] = await Promise.all([
+    supabase.from("announcement_reads").upsert({ announcement_id: id, user_id: me.id }, { onConflict: "announcement_id,user_id", ignoreDuplicates: true }),
+    supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("user_id", me.id).eq("url", noticeUrl(id)).is("read_at", null),
+  ]);
+  return { ok: !r.error };
+}
+
+/** Tạo (id = null) hoặc sửa nhóm người nhận */
+export async function saveNoticeGroup(id: string | null, name: string, member_ids: string[]): Promise<NoticeResult> {
+  const { supabase, me } = await getMe();
+  const n = name.trim();
+  if (!n) return { error: "Chưa nhập tên nhóm." };
+  if (!member_ids.length) return { error: "Chưa chọn người trong nhóm." };
+  const { data, error } = id
+    ? await supabase.from("notice_groups").update({ name: n, member_ids }).eq("id", id).select("id")
+    : await supabase.from("notice_groups").insert({ name: n, member_ids, created_by: me.id }).select("id");
+  if (error || !data?.length) return { error: noticeError(error?.message) };
+  return { data: await loadNotices() };
+}
+
+export async function deleteNoticeGroup(id: string): Promise<NoticeResult> {
+  const { supabase } = await getMe();
+  const { data, error } = await supabase.from("notice_groups").delete().eq("id", id).select("id");
+  if (error || !data?.length) return { error: noticeError(error?.message) };
+  return { data: await loadNotices() };
 }
