@@ -1,11 +1,13 @@
 import { createTask } from "@/app/actions";
 import TaskForm from "@/components/TaskForm";
 import { getLookups, getMe } from "@/lib/data";
+import { getGroups } from "@/lib/groups";
 import { todayVN } from "@/lib/format";
 
-export default async function NewTask({ searchParams }: { searchParams: Promise<{ project?: string }> }) {
-  const { project } = await searchParams;
-  const [{ me }, lk] = await Promise.all([getMe(), getLookups()]);
+export default async function NewTask({ searchParams }: { searchParams: Promise<{ project?: string; group?: string }> }) {
+  const { project, group } = await searchParams;
+  const [{ me, supabase }, lk] = await Promise.all([getMe(), getLookups()]);
+  const groups = await getGroups(supabase);
   return (
     <>
       <div className="head"><h1>Giao việc mới</h1></div>
@@ -14,7 +16,8 @@ export default async function NewTask({ searchParams }: { searchParams: Promise<
         departments={lk.departments}
         people={lk.people}
         projects={lk.projects}
-        defaults={{ project_id: project ?? null, department_id: me.department_id, due_date: todayVN(7) }}
+        groups={groups}
+        defaults={{ project_id: project ?? null, group_id: group ?? null, department_id: me.department_id, due_date: todayVN(7) }}
         submitLabel="Giao việc"
       />
     </>

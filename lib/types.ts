@@ -42,6 +42,7 @@ export type Task = {
   progress: number;
   repeat_monthly: boolean;
   estimate_hours?: number | null;
+  group_id?: string | null; // nhóm việc trong công trình (SQL 010)
   completed_at: string | null;
   created_at: string;
   updated_at: string;
