@@ -1,7 +1,7 @@
 "use server";
 
 import { getMe } from "@/lib/data";
-import { canActOn, canCancel, fmtMoney, itemsTotal, materialCode, MATERIAL_STEPS, STEP, STEP_PERM, type MaterialDetail, type MaterialItem, type MaterialRow } from "@/lib/materials";
+import { canActOn, canCancel, FILE_ITEM, finalPrice, FLOW, flowIndex, fmtMoney, itemsTotal, materialCode, permOf, STEP, type MaterialDetail, type MaterialItem, type MaterialRow } from "@/lib/materials";
 import { loadMaterial, materialUser } from "@/lib/materials-data";
 import { notifyNow } from "@/lib/notify";
 import { permsOf, type Perm } from "@/lib/perms";
@@ -13,21 +13,39 @@ import type { Role } from "@/lib/types";
 // Bảng vật tư chỉ mở quyền xem cho người dùng. Mọi lần ghi đi qua đây bằng khóa máy chủ, sau khi đã
 // kiểm tra quyền của bước hiện tại. Mỗi thao tác trả luôn phiếu mới để màn hình tự cập nhật.
 type Result = { error?: string; data?: MaterialDetail | null };
-export type MaterialInput = { title: string; project_id: string | null; needed_date: string | null; note: string; items: Omit<MaterialItem, "price">[] };
+/** Tệp trình duyệt đã tải lên kho trước khi gửi phiếu */
+type NewFile = { path: string; name: string };
+export type MaterialInput = { title: string; project_id: string | null; needed_date: string | null; note: string; items: Omit<MaterialItem, "price">[]; files: NewFile[] };
 
 const isDate = (v: string | null) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
-function cleanInput(x: MaterialInput) {
+/** hasFiles: phiếu đã có sẵn tệp từ trước. Có tệp thì không bắt buộc nhập từng dòng vật tư. */
+function cleanInput(x: MaterialInput, hasFiles = false) {
   const items: MaterialItem[] = x.items
     .map((i) => ({ name: i.name.trim(), spec: i.spec.trim(), unit: i.unit.trim(), qty: Number(i.qty), price: null }))
     .filter((i) => i.name);
   const fields = { title: x.title.trim(), project_id: x.project_id || null, needed_date: isDate(x.needed_date) ? x.needed_date : null, note: x.note.trim(), items };
   if (!fields.title) return { error: "Chưa nhập nội dung phiếu." };
-  if (!items.length) return { error: "Chưa nhập vật tư nào." };
+  if (x.files.length > 30) return { error: "Mỗi lần gửi tối đa 30 tệp." };
+  if (x.files.some((f) => !f.name || !f.path.startsWith("vat-tu/moi/"))) return { error: "Tệp không hợp lệ." };
+  if (!items.length) {
+    if (!x.files.length && !hasFiles) return { error: "Hãy đính kèm tệp hoặc nhập ít nhất một loại vật tư." };
+    items.push({ ...FILE_ITEM });
+  }
   if (items.length > 200) return { error: "Một phiếu tối đa 200 dòng vật tư." };
   const bad = items.find((i) => !Number.isFinite(i.qty) || i.qty <= 0);
   if (bad) return { error: `Số lượng của “${bad.name}” chưa đúng.` };
   return { fields };
+}
+
+async function saveFiles(requestId: string, files: NewFile[]): Promise<boolean> {
+  if (!files.length) return true;
+  const { me } = await getMe();
+  const { error } = await createAdminClient()
+    .from("material_files")
+    .insert(files.map((f) => ({ request_id: requestId, step: STEP.request, path: f.path, name: f.name, uploaded_by: me.id })));
+  if (error) console.error("Không lưu được tệp vật tư:", error);
+  return !error;
 }
 
 async function writeLog(requestId: string, action: string, note = "") {
@@ -36,18 +54,20 @@ async function writeLog(requestId: string, action: string, note = "") {
   if (error) console.error("Không ghi được lịch sử vật tư:", error);
 }
 
-/** Những người đang làm việc có một quyền (Quản trị luôn có) */
-async function peopleWith(perm: Perm): Promise<string[]> {
+/** Những người cần báo để làm một bước: người được giao quyền đó; không có ai khác thì báo Quản trị làm thay */
+async function doersOf(perm: Perm, exceptId: string): Promise<string[]> {
   const admin = createAdminClient();
   const [{ data }, groups] = await Promise.all([
     admin.from("profiles").select("id, role").eq("active", true).returns<{ id: string; role: Role }[]>(),
     loadPermGroups(admin),
   ]);
-  return (data ?? []).filter((p) => permsOf(p, groups ?? []).includes(perm)).map((p) => p.id);
+  const all = (data ?? []).filter((p) => p.id !== exceptId && permsOf(p, groups ?? []).includes(perm));
+  const staff = all.filter((p) => p.role !== "admin");
+  return (perm !== "material.approve_price" && staff.length ? staff : all).map((p) => p.id);
 }
 
-// Chờ gửi xong rồi mới trả kết quả (không dùng notify/after): trình duyệt chuyển trang ngay khi lưu xong
-// làm after() có lúc không chạy, người duyệt sẽ không biết có phiếu mới.
+// Chờ gửi xong rồi mới trả kết quả (không dùng notify/after): người dùng rời trang khi đang lưu
+// thì after() không chạy, phiếu đã lưu mà người duyệt không được báo.
 const tell = (...a: Parameters<typeof notifyNow>) => notifyNow(...a).catch((e) => console.error("Gửi thông báo vật tư lỗi:", e));
 
 /** Báo cho người phải làm bước tiếp theo và cho người đặt */
@@ -55,12 +75,13 @@ async function tellNext(m: MaterialRow, note = "") {
   const { me } = await getMe();
   const url = `/materials/${m.id}`;
   const name = `${materialCode(m.no)} ${m.title}`;
-  const perm = STEP_PERM[m.step];
-  const doers = perm ? await peopleWith(perm) : m.step === STEP.request && m.created_by ? [m.created_by] : [];
-  const title = m.step === STEP.request ? "Vật tư bị trả lại, cần sửa" : `Vật tư: ${MATERIAL_STEPS[m.step].wait.toLowerCase()}`;
+  const at = FLOW[flowIndex(m)];
+  const perm = permOf(m);
+  const doers = perm ? await doersOf(perm, me.id) : m.step === STEP.request && m.created_by ? [m.created_by] : [];
+  const title = m.step === STEP.request ? "Vật tư bị trả lại, cần sửa" : `Vật tư: ${at.wait.replace("Chờ", "chờ")}`;
   await tell(doers, { title, body: note ? `${name}: ${note}` : name, url }, me.id);
   if (m.created_by && !doers.includes(m.created_by)) {
-    const t = m.step === STEP.done ? "Vật tư đã hoàn thành" : `Vật tư chuyển sang bước ${MATERIAL_STEPS[m.step].name}`;
+    const t = m.step === STEP.done ? "Vật tư đã hoàn thành" : `Vật tư chuyển sang bước ${at.name}`;
     await tell([m.created_by], { title: t, body: name, url }, me.id);
   }
 }
@@ -87,12 +108,17 @@ export async function createMaterial(x: MaterialInput): Promise<{ error?: string
     console.error("Không tạo được phiếu vật tư:", error);
     return { error: "Chưa lưu được phiếu, thử lại." };
   }
+  // Không để lại phiếu thiếu tệp: chưa báo cho ai nên bỏ phiếu vừa tạo rồi cho gửi lại
+  if (!(await saveFiles(data.id, x.files))) {
+    await createAdminClient().from("material_requests").delete().eq("id", data.id);
+    return { error: "Chưa lưu được tệp đính kèm, hãy bấm gửi lại." };
+  }
   await writeLog(data.id, "Đặt vật tư");
   await tellNext(data);
   return { id: data.id };
 }
 
-type Patch = Partial<Pick<MaterialRow, "title" | "project_id" | "needed_date" | "note" | "items" | "supplier" | "delivery_date" | "step" | "cancelled">>;
+type Patch = Partial<Pick<MaterialRow, "title" | "project_id" | "needed_date" | "note" | "items" | "supplier" | "delivery_date" | "price_checked" | "step" | "cancelled">>;
 type Change = { patch: Patch; action: string; note?: string } | { error: string };
 
 /** Khung chung: đọc phiếu theo quyền xem, tính thay đổi, chỉ ghi nếu phiếu chưa bị ai đổi từ lúc người dùng mở */
@@ -113,6 +139,7 @@ async function change(id: string, version: number, make: (m: MaterialRow) => Cha
     .maybeSingle<MaterialRow>();
   if (error) {
     console.error("Không lưu được phiếu vật tư:", error);
+    if (error.code === "PGRST204") return { error: "Giám đốc cần chạy file SQL 014_duyet_gia_hai_cap trong Supabase trước." };
     return { error: "Chưa lưu được, thử lại." };
   }
   if (!after) return { ...stale, data: await loadMaterial(id) };
@@ -128,23 +155,30 @@ export async function resubmitMaterial(id: string, version: number, x: MaterialI
   const u = await materialUser();
   return change(id, version, async (m) => {
     if (m.step !== STEP.request || !canActOn(m, u)) return DENIED;
-    const c = cleanInput(x);
+    const { count } = await createAdminClient().from("material_files").select("id", { count: "exact", head: true }).eq("request_id", id);
+    const c = cleanInput(x, !!count);
     if (!c.fields) return { error: c.error };
     if (c.fields.project_id !== m.project_id && !(await projectOk(c.fields.project_id))) return { error: "Không tìm thấy dự án, hoặc bạn không được xem dự án này." };
+    if (!(await saveFiles(id, x.files))) return { error: "Chưa lưu được tệp đính kèm, hãy bấm gửi lại." };
     return { patch: { ...c.fields, step: STEP.approve }, action: "Sửa và gửi duyệt lại" };
   });
 }
 
-/** Duyệt hoặc trả lại, dùng cho cả hai bước phê duyệt */
+/** Duyệt hoặc trả lại: duyệt đề nghị, trưởng phòng duyệt giá, Quản trị duyệt giá.
+ *  version tăng sau mỗi lần duyệt nên một lần bấm không thể duyệt luôn hai cấp. */
 export async function reviewMaterial(id: string, version: number, ok: boolean, note: string): Promise<Result> {
   const u = await materialUser();
   const why = note.trim();
   return change(id, version, (m) => {
     const price = m.step === STEP.approvePrice;
     if ((m.step !== STEP.approve && !price) || !canActOn(m, u)) return DENIED;
-    if (ok) return { patch: { step: m.step + 1 }, action: price ? `Duyệt giá ${fmtMoney(itemsTotal(m.items))}` : "Duyệt đề nghị", note: why };
+    const total = fmtMoney(itemsTotal(m.items));
+    if (ok && !price) return { patch: { step: STEP.quote }, action: "Duyệt đề nghị", note: why };
+    if (ok && !finalPrice(m)) return { patch: { price_checked: true }, action: `${u.admin ? "Duyệt giá thay trưởng phòng" : "Trưởng phòng duyệt giá"} ${total}`, note: why };
+    if (ok) return { patch: { step: STEP.order }, action: `Duyệt giá lần cuối ${total}`, note: why };
     if (!why) return { error: "Hãy ghi lý do trả lại." };
-    return { patch: { step: m.step - 1 }, action: price ? "Trả lại, yêu cầu lấy giá lại" : "Trả lại phiếu", note: why };
+    if (price) return { patch: { step: STEP.quote, price_checked: false }, action: "Trả lại, yêu cầu lấy giá lại", note: why };
+    return { patch: { step: STEP.request }, action: "Trả lại phiếu", note: why };
   });
 }
 
@@ -158,7 +192,7 @@ export async function quoteMaterial(id: string, version: number, q: { supplier: 
     const bad = m.items.find((_, i) => !Number.isSafeInteger(q.prices[i]) || q.prices[i] <= 0);
     if (bad) return { error: `Chưa nhập đơn giá của “${bad.name}”.` };
     const items = m.items.map((x, i) => ({ ...x, price: q.prices[i] }));
-    return { patch: { items, supplier, step: STEP.approvePrice }, action: `Báo giá ${fmtMoney(itemsTotal(items))}, nhà cung cấp ${supplier}`, note: q.note.trim() };
+    return { patch: { items, supplier, price_checked: false, step: STEP.approvePrice }, action: `Báo giá ${fmtMoney(itemsTotal(items))}, nhà cung cấp ${supplier}`, note: q.note.trim() };
   });
 }
 

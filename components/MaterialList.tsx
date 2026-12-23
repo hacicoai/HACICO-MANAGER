@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import MaterialSteps from "@/components/MaterialSteps";
 import { fmtDate, todayVN } from "@/lib/format";
-import { fmtMoney, itemsTotal, materialCode, MATERIAL_LIMIT, MATERIAL_STEPS, STEP, type MaterialView } from "@/lib/materials";
+import { fmtMoney, isFileOnly, itemsTotal, materialCode, MATERIAL_LIMIT, FLOW, flowIndex, STEP, type MaterialView } from "@/lib/materials";
 
 type Tab = "all" | "mine" | "cancelled" | number;
 
@@ -11,12 +11,12 @@ type Tab = "all" | "mine" | "cancelled" | number;
 export default function MaterialList({ list, project, projects }: { list: MaterialView[]; project: string; projects: { id: string; name: string }[] }) {
   const [tab, setTab] = useState<Tab>("all");
   const match = (m: MaterialView, t: Tab) =>
-    t === "cancelled" ? m.cancelled : !m.cancelled && (t === "all" || (t === "mine" ? m.mine : m.step === t));
+    t === "cancelled" ? m.cancelled : !m.cancelled && (t === "all" || (t === "mine" ? m.mine : flowIndex(m) === t));
   const count = (t: Tab) => list.filter((m) => match(m, t)).length;
   const tabs: { key: Tab; label: string }[] = [
     { key: "all", label: "Tất cả" },
     { key: "mine", label: "Chờ tôi xử lý" },
-    ...MATERIAL_STEPS.map((s, i) => ({ key: i, label: i === STEP.request ? "Bị trả lại" : s.name })),
+    ...FLOW.map((s, i) => ({ key: i, label: i === STEP.request ? "Bị trả lại" : s.name })),
     { key: "cancelled", label: "Đã hủy" },
   ];
   // Phiếu chờ mình lên đầu, phiếu đã xong xuống cuối
@@ -54,12 +54,12 @@ export default function MaterialList({ list, project, projects }: { list: Materi
             </div>
             <div className="meta">
               <span className="tag">{m.project || "Mua chung"}</span>
-              <span>{m.items.length} loại vật tư</span>
+              <span>{isFileOnly(m.items) ? "Theo tệp đính kèm" : `${m.items.length} loại vật tư`}</span>
               {total > 0 && <b>{fmtMoney(total)}</b>}
               <span>· {m.requester} đặt {fmtDate(m.created_at)}</span>
               {m.needed_date && <span className={late ? "late" : ""}>· Cần {fmtDate(m.needed_date)}{late && " (trễ)"}</span>}
             </div>
-            <MaterialSteps step={m.step} cancelled={m.cancelled} />
+            <MaterialSteps at={flowIndex(m)} cancelled={m.cancelled} />
           </Link>
         );
       })}

@@ -1,13 +1,13 @@
-import { MATERIAL_STEPS, STEP } from "@/lib/materials";
+import { FLOW } from "@/lib/materials";
 
-/** Thanh 8 bước của một phiếu: đã xong, đang chờ, chưa tới */
-export default function MaterialSteps({ step, cancelled }: { step: number; cancelled: boolean }) {
+/** Thanh các bước của một phiếu (at: vị trí trong FLOW): đã xong, đang chờ, chưa tới */
+export default function MaterialSteps({ at, cancelled }: { at: number; cancelled: boolean }) {
   return (
     <ol className="mflow" aria-label="Quy trình vật tư">
-      {MATERIAL_STEPS.map((s, i) => {
-        const now = i === step && !cancelled;
+      {FLOW.map((s, i) => {
+        const now = i === at && !cancelled;
         return (
-          <li key={s.name} className={i < step || step === STEP.done ? "done" : now ? "now" : ""} aria-current={now ? "step" : undefined}>
+          <li key={s.name} className={i < at || at === FLOW.length - 1 ? "done" : now ? "now" : ""} aria-current={now ? "step" : undefined}>
             {s.name}
           </li>
         );
