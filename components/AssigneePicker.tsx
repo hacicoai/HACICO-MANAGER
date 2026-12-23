@@ -1,9 +1,7 @@
 "use client";
 import { useState } from "react";
+import { plain } from "@/lib/format";
 import type { Profile } from "@/lib/types";
-
-// Bỏ dấu để gõ "duc" cũng tìm ra "Đức"
-const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
 
 /** Danh sách nhân viên có ô tích, chọn được nhiều người. Gửi lên theo tên "assignee_ids". */
 export default function AssigneePicker({

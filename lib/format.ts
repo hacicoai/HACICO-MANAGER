@@ -1,7 +1,9 @@
 // Ngày theo giờ Việt Nam (YYYY-MM-DD)
-export function todayVN(offsetDays = 0): string {
-  const d = new Date(Date.now() + offsetDays * 86400000);
+export function dayVN(d: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(d);
+}
+export function todayVN(offsetDays = 0): string {
+  return dayVN(new Date(Date.now() + offsetDays * 86400000));
 }
 export function fmtDate(iso: string | null | undefined): string {
   if (!iso) return "";
@@ -45,3 +47,6 @@ export function initials(name: string): string {
 export function stagePct(total: number, idx: number) {
   return total && idx >= 0 ? Math.round(((idx + 1) / total) * 100) : 0;
 }
+
+// Bỏ dấu tiếng Việt và viết thường, để tìm "song hong" vẫn ra "Sông Hồng".
+export const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();

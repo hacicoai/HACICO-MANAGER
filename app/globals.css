@@ -142,6 +142,7 @@ form.f label.check{display:flex;align-items:center;gap:8px;color:var(--ink);font
 .pinmove .btn:disabled{opacity:.35}
 .panel.pinned{border-left:4px solid #f59e0b}
 .pinhead{font-size:14px;font-weight:700;color:var(--mute);margin:14px 0 8px;text-transform:uppercase;letter-spacing:.03em}
+.nomove .pinmove{display:none}
 .ttl{display:inline-flex;align-items:center;gap:2px}
 
 /* Hàng nút của dự án: luôn một dòng, màn hình hẹp thì vuốt ngang */
@@ -236,3 +237,13 @@ form.f .mpick{display:inline-flex;margin-top:8px;cursor:pointer;color:var(--g);f
   .mline label:nth-child(-n+2){grid-column:1/-1}
   .stack td.num{text-align:left}
 }
+
+/* Bộ lọc dự án */
+.pfilter{margin:12px 0}
+.pfilter select{flex-basis:150px}
+.prange{display:flex;flex-wrap:wrap;gap:8px;flex:1 1 100%}
+.prange select{flex:0 1 220px}
+.prange label{display:flex;align-items:center;gap:6px;color:var(--mute);font-size:14px}
+.prange input{flex:1 1 150px;color:var(--ink)}
+.pfound{margin-bottom:12px;font-size:14px}
+@media(max-width:700px){.prange select{flex:1 1 100%}.prange label{flex:1 1 100%}}
