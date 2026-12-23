@@ -15,6 +15,7 @@ Dùng được trên máy tính và điện thoại (cài lên màn hình chính
 - **Chấm công**: bấm Vào ca / Ra ca trên điện thoại, app ghi giờ máy chủ và vị trí GPS, tự tính công, đi muộn, về sớm; Giám đốc và trưởng phòng xem bảng công tháng, tải file Excel.
 - **Tổng quan**: việc đang mở, trễ hạn, sắp đến hạn, chờ duyệt, khối lượng theo phòng ban.
 - **Thông báo** trong app và trên điện thoại khi: được giao việc, có trao đổi mới, việc chuyển trạng thái / chờ duyệt, việc sắp đến hạn hoặc trễ hạn (nhắc mỗi sáng 7h).
+- **Vật tư**: phiếu đặt vật tư theo từng dự án, đi qua 8 bước Đặt vật tư → Phê duyệt → Lấy giá → Phê duyệt giá → Đặt hàng → Giao hàng → Giấy tờ → Hoàn thành; mỗi bước tự báo cho người phải làm tiếp.
 - **Bảng thông báo**: đăng thông báo chung, hoặc tích chọn phòng ban, nhóm, từng người; đánh dấu chưa đọc, người đăng xem được ai đã xem.
 - **Phân quyền theo nhóm**: ba chức vụ Quản trị (Giám đốc), Trưởng phòng, Nhân viên; Quản trị tích chọn quyền cho từng chức vụ và lập thêm nhóm quyền trong Quản trị → Phân quyền. Quản trị tạo tài khoản, sửa phòng ban và các bước quy trình ngay trong app.
 
@@ -29,7 +30,7 @@ Next.js 15 (React 19) · Supabase (Postgres, đăng nhập, lưu ảnh, realtime
 2. Vào **SQL Editor**, dán toàn bộ nội dung file `supabase/schema.sql`, bấm **Run**.
    Sau đó dán tiếp file `supabase/migrations/002_nhieu_quy_trinh.sql`, bấm **Run** (thêm danh sách quy trình),
    rồi file `supabase/migrations/003_cham_cong.sql`, bấm **Run** (thêm chấm công).
-   Làm tương tự lần lượt với các file 004 đến 012 trong cùng thư mục.
+   Làm tương tự lần lượt với các file 004 đến 013 trong cùng thư mục.
 3. Vào **Authentication → Sign In / Providers → Email**: tắt **Allow new users to sign up** (chỉ quản trị tạo tài khoản) và tắt **Confirm email**.
 4. Vào **Authentication → Users → Add user**: tạo tài khoản đầu tiên (của Giám đốc). Tài khoản đầu tiên tự động có quyền Quản trị.
 5. Vào **Project Settings → API**: ghi lại *Project URL*, *anon key*, *service_role key*.

@@ -11,6 +11,13 @@ export const PERM_SECTIONS = [
     ],
   },
   {
+    title: "Vật tư",
+    perms: [
+      { key: "material.approve", label: "Phê duyệt vật tư", hint: "Duyệt đề nghị và duyệt giá. Tự thấy mọi phiếu vật tư." },
+      { key: "material.buy", label: "Lấy giá, đặt hàng, giấy tờ vật tư", hint: "Tự thấy mọi phiếu vật tư. Ai cũng đặt được vật tư mà không cần quyền này." },
+    ],
+  },
+  {
     title: "Thông báo",
     perms: [{ key: "notice.post", label: "Đăng thông báo", hint: "Gồm lập nhóm nhận thông báo." }],
   },
@@ -35,7 +42,7 @@ export const PERM_SECTIONS = [
 export type Perm = (typeof PERM_SECTIONS)[number]["perms"][number]["key"];
 export const PERMS: { key: Perm; label: string }[] = PERM_SECTIONS.flatMap((s) => [...s.perms]);
 
-/** Quyền theo chức vụ khi chưa chạy SQL 012 (đúng như trước khi có nhóm quyền) */
+/** Quyền theo chức vụ khi chưa chạy SQL 012 */
 export const DEFAULT_PERMS: Record<Role, Perm[]> = {
   admin: PERMS.map((p) => p.key),
   manager: ["project.manage", "task.manage", "notice.post", "attendance.view", "time.view"],

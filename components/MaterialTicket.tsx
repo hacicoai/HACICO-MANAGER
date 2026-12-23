@@ -1,0 +1,205 @@
+"use client";
+import Link from "next/link";
+import { useRef, useState } from "react";
+import { addMaterialFile, cancelMaterial, confirmMaterial, quoteMaterial, reviewMaterial } from "@/app/material-actions";
+import MaterialForm from "@/components/MaterialForm";
+import MaterialSteps from "@/components/MaterialSteps";
+import { fmtDate, fmtDateTime } from "@/lib/format";
+import { fmtMoney, fmtNum, itemsTotal, materialCode, MATERIAL_STEPS, parsePrice, STEP, type MaterialDetail } from "@/lib/materials";
+import { createClient } from "@/lib/supabase/client";
+
+type Result = { error?: string; data?: MaterialDetail | null };
+
+// Câu hỏi và nút của từng bước
+const TODO: Record<number, { title: string; hint: string; button: string; note: string }> = {
+  [STEP.approve]: { title: "Phê duyệt đề nghị", hint: "Xem danh sách vật tư rồi duyệt để chuyển sang lấy giá.", button: "Duyệt", note: "Ghi chú, hoặc lý do nếu trả lại" },
+  [STEP.quote]: { title: "Lấy giá", hint: "Nhập nhà cung cấp và đơn giá từng loại. Có báo giá thì đính kèm ở mục Tệp.", button: "Gửi duyệt giá", note: "Ghi chú: đã gồm VAT chưa, thời hạn báo giá…" },
+  [STEP.approvePrice]: { title: "Phê duyệt giá", hint: "Duyệt thì chuyển sang đặt hàng, trả lại thì lấy giá lại.", button: "Duyệt giá", note: "Ghi chú, hoặc lý do nếu trả lại" },
+  [STEP.order]: { title: "Đặt hàng", hint: "Đặt hàng với nhà cung cấp xong thì xác nhận ở đây.", button: "Đã đặt hàng", note: "Ghi chú: số đơn hàng, tiền cọc…" },
+  [STEP.deliver]: { title: "Giao hàng", hint: "Kiểm đủ số lượng, đúng quy cách rồi xác nhận.", button: "Đã nhận đủ hàng", note: "Ghi chú khi nhận hàng" },
+  [STEP.papers]: { title: "Giấy tờ", hint: "Đính kèm hóa đơn, phiếu giao hàng, chứng chỉ… ở mục Tệp, hoặc ghi nơi lưu giấy tờ.", button: "Đủ giấy tờ, hoàn thành", note: "Số hóa đơn, nơi lưu giấy tờ" },
+};
+
+export default function MaterialTicket({ initial, projects }: { initial: MaterialDetail; projects: { id: string; name: string }[] }) {
+  const [m, setM] = useState(initial);
+  const [note, setNote] = useState("");
+  const [supplier, setSupplier] = useState(initial.supplier);
+  const [prices, setPrices] = useState(initial.items.map((i) => (i.price ? fmtNum(i.price) : "")));
+  const [date, setDate] = useState("");
+  const running = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [upload, setUpload] = useState("");
+  const [err, setErr] = useState("");
+
+  // Phiếu mới từ máy chủ: đổi bước thì xóa các ô của bước cũ
+  const take = (r: Result) => {
+    setErr(r.error ?? "");
+    if (!r.data) return;
+    if (r.data.version !== m.version) {
+      setNote("");
+      setDate("");
+      setSupplier(r.data.supplier);
+      setPrices(r.data.items.map((i) => (i.price ? fmtNum(i.price) : "")));
+    }
+    setM(r.data);
+  };
+  const run = async (call: () => Promise<Result>) => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setErr("");
+    take(await call().catch(() => ({ error: "Mất kết nối. Hãy tải lại trang để xem phiếu đã được lưu chưa." })));
+    running.current = false;
+    setBusy(false);
+  };
+  const quoting = m.canAct && m.step === STEP.quote;
+  const review = m.step === STEP.approve || m.step === STEP.approvePrice;
+  const next = () => {
+    if (review) return run(() => reviewMaterial(m.id, m.version, true, note));
+    if (!quoting) return run(() => confirmMaterial(m.id, m.version, { note, delivery_date: date || null }));
+    const nums = prices.map(parsePrice);
+    const bad = nums.indexOf(null);
+    if (!supplier.trim()) return setErr("Chưa nhập nhà cung cấp.");
+    if (bad >= 0) return setErr(`Chưa nhập đơn giá của “${m.items[bad].name}”.`);
+    return run(() => quoteMaterial(m.id, m.version, { supplier, prices: nums as number[], note }));
+  };
+  const back = () => (note.trim() ? run(() => reviewMaterial(m.id, m.version, false, note)) : setErr("Hãy ghi lý do trả lại vào ô ghi chú."));
+  const cancel = () => window.confirm(`Hủy phiếu ${materialCode(m.no)}? Phiếu đã hủy không mở lại được.`) && run(() => cancelMaterial(m.id, m.version));
+
+  const attach = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    const supabase = createClient();
+    const failed: string[] = [];
+    setErr("");
+    for (const [i, f] of files.entries()) {
+      setUpload(`Đang tải ${i + 1}/${files.length}…`);
+      const safe = f.name.normalize("NFD").replace(/[^\w.\-]+/g, "_");
+      const path = `vat-tu/${m.id}/${Date.now()}-${safe}`;
+      const { error } = await supabase.storage.from("task-files").upload(path, f);
+      const r: Result = error ? { error: "x" } : await addMaterialFile(m.id, path, f.name).catch(() => ({ error: "x" }));
+      if (r.error) failed.push(f.name);
+      else if (r.data) {
+        const { files: list } = r.data;
+        setM((cur) => ({ ...cur, files: list })); // chỉ thêm tệp, giữ nguyên các ô đang nhập
+      }
+    }
+    setUpload("");
+    if (failed.length) setErr("Không tải lên được: " + failed.join(", "));
+  };
+
+  const priced = quoting || m.items.some((i) => i.price);
+  const total = quoting ? itemsTotal(m.items.map((i, k) => ({ ...i, price: parsePrice(prices[k] ?? "") }))) : itemsTotal(m.items);
+  const todo = TODO[m.step];
+  const rows: [string, React.ReactNode][] = [
+    ["Dự án", m.project_id ? <Link href={`/materials?project=${m.project_id}`}>{m.project}</Link> : "Mua chung, không theo dự án"],
+    ["Người đặt", `${m.requester}, ${fmtDateTime(m.created_at)}`],
+    ["Ngày cần", fmtDate(m.needed_date) || "—"],
+    ...(m.supplier ? [["Nhà cung cấp", m.supplier] as [string, string]] : []),
+    ...(m.delivery_date ? [["Dự kiến giao", fmtDate(m.delivery_date)] as [string, string]] : []),
+    ...(m.note ? [["Ghi chú", <span key="n" style={{ whiteSpace: "pre-wrap" }}>{m.note}</span>] as [string, React.ReactNode]] : []),
+  ];
+  return (
+    <>
+      <div className="head">
+        <h1>{materialCode(m.no)} · {m.title}</h1>
+        <div className="acts">
+          <Link href={m.project_id ? `/materials?project=${m.project_id}` : "/materials"} className="btn ghost sm">← Danh sách</Link>
+          {m.canCancel && <button type="button" className="btn ghost sm" style={{ color: "var(--red)" }} disabled={busy} onClick={cancel}>Hủy phiếu</button>}
+        </div>
+      </div>
+      <MaterialSteps step={m.step} cancelled={m.cancelled} />
+      {m.cancelled ? <p className="msg">Phiếu đã hủy.</p> : !m.canAct && <p className="msg">{m.step === STEP.done ? "✓ Phiếu đã hoàn thành." : `${MATERIAL_STEPS[m.step].wait}.`}</p>}
+      {err && <p className="msg err" role="alert">{err}</p>}
+      {m.canAct && m.step === STEP.request && (
+        <>
+          <p className="msg">Phiếu bị trả lại: {m.logs.findLast((l) => l.action === "Trả lại phiếu")?.note}. Sửa rồi gửi duyệt lại.</p>
+          <MaterialForm m={m} projects={projects} onSaved={take} />
+        </>
+      )}
+      <div className="grid2">
+        <div>
+          <div className="panel">
+            <h2>Danh sách vật tư</h2>
+            <table className="stack mitems">
+              <thead><tr><th>Vật tư</th><th>Quy cách</th><th className="num">Số lượng</th>{priced && <><th className="num">Đơn giá (đ)</th><th className="num">Thành tiền (đ)</th></>}</tr></thead>
+              <tbody>
+                {m.items.map((it, i) => {
+                  const price = quoting ? parsePrice(prices[i] ?? "") : it.price;
+                  return (
+                    <tr key={i}>
+                      <td data-l="Vật tư"><b>{it.name}</b></td>
+                      <td data-l="Quy cách">{it.spec || "—"}</td>
+                      <td data-l="Số lượng" className="num">{fmtNum(it.qty)} {it.unit}</td>
+                      {priced && (
+                        <>
+                          <td data-l="Đơn giá" className="num">
+                            {quoting ? (
+                              <input className="inp num" inputMode="numeric" aria-label={`Đơn giá ${it.name}`} value={prices[i] ?? ""} onChange={(e) => { const v = parsePrice(e.target.value); setPrices((P) => P.map((x, k) => (k === i ? (v ? fmtNum(v) : "") : x))); }} />
+                            ) : price ? fmtNum(price) : "—"}
+                          </td>
+                          <td data-l="Thành tiền" className="num">{price ? fmtNum(Math.round(it.qty * price)) : "—"}</td>
+                        </>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {priced && <p className="mtotal">Tổng cộng <b>{fmtMoney(total)}</b></p>}
+          </div>
+          {m.canAct && todo && (
+            <div className="panel mtodo">
+              <h2>{todo.title}</h2>
+              <p className="meta">{todo.hint}</p>
+              <div className="f">
+                {quoting && <label className="lbl">Nhà cung cấp *<input className="inp" value={supplier} onChange={(e) => setSupplier(e.target.value)} /></label>}
+                {m.step === STEP.order && <label className="lbl">Ngày dự kiến giao<input className="inp" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>}
+                <label className="lbl">Ghi chú<textarea className="inp" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder={todo.note} /></label>
+              </div>
+              <div className="acts" style={{ marginTop: 12 }}>
+                <button type="button" className="btn" disabled={busy} onClick={next}>{busy ? "Đang lưu…" : todo.button}</button>
+                {review && <button type="button" className="btn ghost" style={{ color: "var(--red)" }} disabled={busy} onClick={back}>Trả lại</button>}
+              </div>
+            </div>
+          )}
+        </div>
+        <div>
+          <div className="panel">
+            <h2>Thông tin</h2>
+            <table><tbody>{rows.map(([k, v]) => <tr key={k}><th style={{ width: "8em" }}>{k}</th><td>{v}</td></tr>)}</tbody></table>
+          </div>
+          <div className="panel">
+            <h2>Tệp: báo giá, hóa đơn, chứng chỉ</h2>
+            {m.files.map((f) => (
+              <div key={f.id} className="mfile">
+                <a href={f.url ?? undefined} target="_blank" rel="noreferrer">{f.name}</a>
+                <span className="tag">{MATERIAL_STEPS[f.step].name}</span>
+              </div>
+            ))}
+            {!m.files.length && <p className="meta">Chưa có tệp nào.</p>}
+            {m.canAttach && (
+              <div className="acts" style={{ marginTop: 10 }}>
+                <label className="btn ghost sm" style={{ cursor: "pointer" }}>
+                  + Thêm tệp
+                  <input type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" onChange={attach} disabled={!!upload} hidden />
+                </label>
+                {upload && <span className="meta">{upload}</span>}
+              </div>
+            )}
+          </div>
+          <div className="panel comments">
+            <h2>Lịch sử</h2>
+            {m.logs.map((l) => (
+              <div key={l.id} className="comment">
+                <b>{l.action}</b>
+                <div className="meta">{l.who} · {fmtDateTime(l.created_at)}</div>
+                {l.note && <p style={{ whiteSpace: "pre-wrap" }}>{l.note}</p>}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
