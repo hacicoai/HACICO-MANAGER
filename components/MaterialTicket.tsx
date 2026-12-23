@@ -5,8 +5,8 @@ import { addMaterialFile, cancelMaterial, confirmMaterial, quoteMaterial, review
 import MaterialForm from "@/components/MaterialForm";
 import MaterialSteps from "@/components/MaterialSteps";
 import { fmtDate, fmtDateTime } from "@/lib/format";
-import { fmtMoney, fmtNum, itemsTotal, materialCode, MATERIAL_STEPS, parsePrice, STEP, type MaterialDetail } from "@/lib/materials";
-import { createClient } from "@/lib/supabase/client";
+import { finalPrice, FLOW, flowIndex, fmtMoney, fmtNum, isFileOnly, itemsTotal, materialCode, MATERIAL_STEPS, parsePrice, STEP, type MaterialDetail } from "@/lib/materials";
+import { MATERIAL_ACCEPT, uploadMaterialFile } from "@/lib/material-upload";
 
 type Result = { error?: string; data?: MaterialDetail | null };
 
@@ -14,11 +14,13 @@ type Result = { error?: string; data?: MaterialDetail | null };
 const TODO: Record<number, { title: string; hint: string; button: string; note: string }> = {
   [STEP.approve]: { title: "Phê duyệt đề nghị", hint: "Xem danh sách vật tư rồi duyệt để chuyển sang lấy giá.", button: "Duyệt", note: "Ghi chú, hoặc lý do nếu trả lại" },
   [STEP.quote]: { title: "Lấy giá", hint: "Nhập nhà cung cấp và đơn giá từng loại. Có báo giá thì đính kèm ở mục Tệp.", button: "Gửi duyệt giá", note: "Ghi chú: đã gồm VAT chưa, thời hạn báo giá…" },
-  [STEP.approvePrice]: { title: "Phê duyệt giá", hint: "Duyệt thì chuyển sang đặt hàng, trả lại thì lấy giá lại.", button: "Duyệt giá", note: "Ghi chú, hoặc lý do nếu trả lại" },
+  [STEP.approvePrice]: { title: "Trưởng phòng duyệt giá", hint: "Duyệt thì chuyển Quản trị duyệt lần cuối, trả lại thì lấy giá lại.", button: "Duyệt giá", note: "Ghi chú, hoặc lý do nếu trả lại" },
   [STEP.order]: { title: "Đặt hàng", hint: "Đặt hàng với nhà cung cấp xong thì xác nhận ở đây.", button: "Đã đặt hàng", note: "Ghi chú: số đơn hàng, tiền cọc…" },
   [STEP.deliver]: { title: "Giao hàng", hint: "Kiểm đủ số lượng, đúng quy cách rồi xác nhận.", button: "Đã nhận đủ hàng", note: "Ghi chú khi nhận hàng" },
   [STEP.papers]: { title: "Giấy tờ", hint: "Đính kèm hóa đơn, phiếu giao hàng, chứng chỉ… ở mục Tệp, hoặc ghi nơi lưu giấy tờ.", button: "Đủ giấy tờ, hoàn thành", note: "Số hóa đơn, nơi lưu giấy tờ" },
 };
+
+const FINAL = { title: "Quản trị duyệt giá", hint: "Trưởng phòng đã duyệt. Duyệt thì chuyển sang đặt hàng, trả lại thì lấy giá lại.", button: "Duyệt giá lần cuối", note: "Ghi chú, hoặc lý do nếu trả lại" };
 
 export default function MaterialTicket({ initial, projects }: { initial: MaterialDetail; projects: { id: string; name: string }[] }) {
   const [m, setM] = useState(initial);
@@ -69,15 +71,12 @@ export default function MaterialTicket({ initial, projects }: { initial: Materia
   const attach = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = "";
-    const supabase = createClient();
     const failed: string[] = [];
     setErr("");
     for (const [i, f] of files.entries()) {
       setUpload(`Đang tải ${i + 1}/${files.length}…`);
-      const safe = f.name.normalize("NFD").replace(/[^\w.\-]+/g, "_");
-      const path = `vat-tu/${m.id}/${Date.now()}-${safe}`;
-      const { error } = await supabase.storage.from("task-files").upload(path, f);
-      const r: Result = error ? { error: "x" } : await addMaterialFile(m.id, path, f.name).catch(() => ({ error: "x" }));
+      const path = await uploadMaterialFile(m.id, f);
+      const r: Result = !path ? { error: "x" } : await addMaterialFile(m.id, path, f.name).catch(() => ({ error: "x" }));
       if (r.error) failed.push(f.name);
       else if (r.data) {
         const { files: list } = r.data;
@@ -90,7 +89,8 @@ export default function MaterialTicket({ initial, projects }: { initial: Materia
 
   const priced = quoting || m.items.some((i) => i.price);
   const total = quoting ? itemsTotal(m.items.map((i, k) => ({ ...i, price: parsePrice(prices[k] ?? "") }))) : itemsTotal(m.items);
-  const todo = TODO[m.step];
+  const fileOnly = isFileOnly(m.items);
+  const todo = finalPrice(m) ? FINAL : TODO[m.step];
   const rows: [string, React.ReactNode][] = [
     ["Dự án", m.project_id ? <Link href={`/materials?project=${m.project_id}`}>{m.project}</Link> : "Mua chung, không theo dự án"],
     ["Người đặt", `${m.requester}, ${fmtDateTime(m.created_at)}`],
@@ -108,8 +108,8 @@ export default function MaterialTicket({ initial, projects }: { initial: Materia
           {m.canCancel && <button type="button" className="btn ghost sm" style={{ color: "var(--red)" }} disabled={busy} onClick={cancel}>Hủy phiếu</button>}
         </div>
       </div>
-      <MaterialSteps step={m.step} cancelled={m.cancelled} />
-      {m.cancelled ? <p className="msg">Phiếu đã hủy.</p> : !m.canAct && <p className="msg">{m.step === STEP.done ? "✓ Phiếu đã hoàn thành." : `${MATERIAL_STEPS[m.step].wait}.`}</p>}
+      <MaterialSteps at={flowIndex(m)} cancelled={m.cancelled} />
+      {m.cancelled ? <p className="msg">Phiếu đã hủy.</p> : !m.canAct && <p className="msg">{m.step === STEP.done ? "✓ Phiếu đã hoàn thành." : `${FLOW[flowIndex(m)].wait}.`}</p>}
       {err && <p className="msg err" role="alert">{err}</p>}
       {m.canAct && m.step === STEP.request && (
         <>
@@ -120,7 +120,27 @@ export default function MaterialTicket({ initial, projects }: { initial: Materia
       <div className="grid2">
         <div>
           <div className="panel">
-            <h2>Danh sách vật tư</h2>
+            <h2>Tệp đính kèm</h2>
+            {m.files.map((f) => (
+              <div key={f.id} className="mfile">
+                <a href={f.url ?? undefined} target="_blank" rel="noreferrer">{f.name}</a>
+                <span className="meta">{fmtDateTime(f.created_at)} <span className="tag">{MATERIAL_STEPS[f.step].name}</span></span>
+              </div>
+            ))}
+            {!m.files.length && <p className="meta">Chưa có tệp nào.</p>}
+            {m.canAttach && (
+              <div className="acts" style={{ marginTop: 10 }}>
+                <label className="btn ghost sm" style={{ cursor: "pointer" }}>
+                  + Thêm tệp
+                  <input type="file" multiple accept={MATERIAL_ACCEPT} onChange={attach} disabled={!!upload} hidden />
+                </label>
+                {upload && <span className="meta">{upload}</span>}
+              </div>
+            )}
+          </div>
+          {(!fileOnly || priced) && (
+          <div className="panel">
+            <h2>{fileOnly ? "Giá theo tệp đính kèm" : "Danh sách vật tư"}</h2>
             <table className="stack mitems">
               <thead><tr><th>Vật tư</th><th>Quy cách</th><th className="num">Số lượng</th>{priced && <><th className="num">Đơn giá (đ)</th><th className="num">Thành tiền (đ)</th></>}</tr></thead>
               <tbody>
@@ -148,11 +168,13 @@ export default function MaterialTicket({ initial, projects }: { initial: Materia
             </table>
             {priced && <p className="mtotal">Tổng cộng <b>{fmtMoney(total)}</b></p>}
           </div>
+          )}
           {m.canAct && todo && (
-            <div className="panel mtodo">
+            <div className={`panel${m.mine ? " mtodo" : ""}`}>
               <h2>{todo.title}</h2>
-              <p className="meta">{todo.hint}</p>
-              <div className="f">
+              <p className="meta">{quoting && fileOnly ? "Nhập nhà cung cấp và tổng tiền của cả lô vào ô Đơn giá ở trên, đính kèm báo giá ở mục Tệp đính kèm." : todo.hint}</p>
+              {!m.mine && <p className="msg">Bước này đang chờ người khác làm. Bạn là Quản trị nên có thể làm thay.</p>}
+              <div className="f mact">
                 {quoting && <label className="lbl">Nhà cung cấp *<input className="inp" value={supplier} onChange={(e) => setSupplier(e.target.value)} /></label>}
                 {m.step === STEP.order && <label className="lbl">Ngày dự kiến giao<input className="inp" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>}
                 <label className="lbl">Ghi chú<textarea className="inp" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder={todo.note} /></label>
@@ -168,25 +190,6 @@ export default function MaterialTicket({ initial, projects }: { initial: Materia
           <div className="panel">
             <h2>Thông tin</h2>
             <table><tbody>{rows.map(([k, v]) => <tr key={k}><th style={{ width: "8em" }}>{k}</th><td>{v}</td></tr>)}</tbody></table>
-          </div>
-          <div className="panel">
-            <h2>Tệp: báo giá, hóa đơn, chứng chỉ</h2>
-            {m.files.map((f) => (
-              <div key={f.id} className="mfile">
-                <a href={f.url ?? undefined} target="_blank" rel="noreferrer">{f.name}</a>
-                <span className="tag">{MATERIAL_STEPS[f.step].name}</span>
-              </div>
-            ))}
-            {!m.files.length && <p className="meta">Chưa có tệp nào.</p>}
-            {m.canAttach && (
-              <div className="acts" style={{ marginTop: 10 }}>
-                <label className="btn ghost sm" style={{ cursor: "pointer" }}>
-                  + Thêm tệp
-                  <input type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" onChange={attach} disabled={!!upload} hidden />
-                </label>
-                {upload && <span className="meta">{upload}</span>}
-              </div>
-            )}
           </div>
           <div className="panel comments">
             <h2>Lịch sử</h2>

@@ -1,6 +1,6 @@
 import "server-only";
 import { getLookups, getMe } from "@/lib/data";
-import { canActOn, canCancel, MATERIAL_LIMIT, type MaterialDetail, type MaterialRow, type MaterialView } from "@/lib/materials";
+import { canActOn, canCancel, isTurnOf, MATERIAL_LIMIT, type MaterialDetail, type MaterialRow, type MaterialView } from "@/lib/materials";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /** Người đang đăng nhập, theo dạng canActOn / canCancel cần */
@@ -23,7 +23,7 @@ async function toViews(rows: MaterialRow[]): Promise<MaterialView[]> {
     ...m,
     project: m.project_id ? names.get(m.project_id) ?? "—" : "",
     requester: lk.people.find((p) => p.id === m.created_by)?.full_name ?? "—",
-    mine: canActOn(m, u),
+    mine: isTurnOf(m, u),
   }));
 }
 
@@ -56,9 +56,9 @@ export async function loadMaterial(id: string): Promise<MaterialDetail | null> {
     : [];
   return {
     ...view,
-    canAct: view.mine,
+    canAct: canActOn(row, u),
     canCancel: canCancel(row, u),
-    canAttach: !row.cancelled && (row.created_by === u.id || u.can("material.buy") || u.can("material.approve")),
+    canAttach: !row.cancelled && (row.created_by === u.id || u.can("material.buy") || u.can("material.approve") || u.can("material.approve_price")),
     logs: (logs ?? []).map((l) => ({
       id: l.id,
       who: lk.people.find((p) => p.id === l.user_id)?.full_name ?? "—",
@@ -66,7 +66,7 @@ export async function loadMaterial(id: string): Promise<MaterialDetail | null> {
       note: l.note,
       created_at: l.created_at,
     })),
-    files: (files ?? []).map((f, i) => ({ id: f.id, name: f.name, step: f.step, url: signed[i]?.signedUrl ?? null })),
+    files: (files ?? []).map((f, i) => ({ id: f.id, name: f.name, step: f.step, url: signed[i]?.signedUrl ?? null, created_at: f.created_at })),
   };
 }
 

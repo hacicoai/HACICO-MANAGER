@@ -13,7 +13,8 @@ export const PERM_SECTIONS = [
   {
     title: "Vật tư",
     perms: [
-      { key: "material.approve", label: "Phê duyệt vật tư", hint: "Duyệt đề nghị và duyệt giá. Tự thấy mọi phiếu vật tư." },
+      { key: "material.approve", label: "Phê duyệt vật tư", hint: "Duyệt đề nghị và duyệt giá lần đầu. Tự thấy mọi phiếu vật tư." },
+      { key: "material.approve_price", label: "Duyệt giá vật tư lần cuối", hint: "Duyệt sau trưởng phòng. Quản trị luôn có quyền này, tích thêm nếu cần người duyệt thay." },
       { key: "material.buy", label: "Lấy giá, đặt hàng, giấy tờ vật tư", hint: "Tự thấy mọi phiếu vật tư. Ai cũng đặt được vật tư mà không cần quyền này." },
     ],
   },
