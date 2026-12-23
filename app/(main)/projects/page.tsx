@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { AssignButton, AssignDone, AssignScope, SelfButton } from "@/components/AssignDialog";
 import DeleteProject from "@/components/DeleteProject";
-import { PinButton, PinMove, PinScope, PinSorted } from "@/components/Pin";
+import { PinButton, PinMove, PinScope } from "@/components/Pin";
+import ProjectFilter from "@/components/ProjectFilter";
 import ProjectPanel, { PanelToggle, ToggleAll } from "@/components/ProjectPanel";
 import SelfTag from "@/components/SelfTag";
 import StageBar from "@/components/StageBar";
 import TaskToggle from "@/components/TaskToggle";
 import TaskTree from "@/components/TaskTree";
 import { getLookups, getMe } from "@/lib/data";
-import { fmtDate, fmtDateTime, isLate, stagePct, todayVN } from "@/lib/format";
+import { fmtDate, dayVN, fmtDateTime, isLate, stagePct, todayVN } from "@/lib/format";
 import { getGroups } from "@/lib/groups";
 import { openMaterialCounts } from "@/lib/materials-data";
 import { getPins } from "@/lib/pins";
@@ -51,9 +52,10 @@ export default async function Projects() {
       <div className="legend">
         {STATUSES.map((s) => <span key={s.key}><i style={{ background: s.color }} />{s.label}</span>)}
       </div>
-      <PinSorted
-        kind="project"
-        heads={{ pinned: "Đã ghim", rest: "Dự án khác" }}
+      <ProjectFilter
+        meId={me.id}
+        kinds={lk.kinds.map((k) => ({ id: k.id, name: k.name }))}
+        managers={lk.people.filter((x) => projects.some((p) => p.manager_id === x.id)).map((x) => ({ id: x.id, name: x.full_name }))}
         items={projects.map((p) => {
         const L = tasks.filter((t) => t.project_id === p.id);
         const open = L.filter((t) => t.status !== "done");
@@ -64,7 +66,8 @@ export default async function Projects() {
         const steps = p.workflow_id ? lk.stages.filter((s) => s.workflow_id === p.workflow_id) : [];
         const canManage = editTasks || p.manager_id === me.id; // được tạo, sửa, xóa nhóm việc
         const pct = steps.length ? stagePct(steps.length, steps.findIndex((s) => s.id === p.stage_id)) : avg;
-        return { id: p.id, node: (
+        const info = { name: p.name, client: p.client, kind: p.kind, manager: p.manager_id, end: p.end_date, created: dayVN(new Date(p.created_at)), done: pct >= 100 };
+        return { id: p.id, info, node: (
           <ProjectPanel id={p.id}>
             <div className="head" style={{ marginBottom: 6 }}>
               <div>

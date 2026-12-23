@@ -1,5 +1,5 @@
 "use client";
-import { createContext, Fragment, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { setPinOrder, togglePin } from "@/app/actions";
 
 type Kind = "project" | "task";
@@ -84,16 +84,20 @@ export function PinMove({ kind, id }: { kind: Kind; id: string }) {
 
 // Xếp các mục đã ghim lên đầu theo thứ tự ưu tiên, phần còn lại giữ nguyên thứ tự.
 // heads: tiêu đề nhóm "đã ghim" / "còn lại" (bỏ trống thì không hiện tiêu đề).
-export function PinSorted({ kind, items, heads }: { kind: Kind; items: { id: string; node: ReactNode }[]; heads?: { pinned: string; rest: string } }) {
+// hidden: id các mục bị bộ lọc ẩn. Chỉ ẩn chứ không gỡ khỏi trang, để không mất thay đổi vừa bấm trong mục đó.
+export function PinSorted({ kind, items, heads, hidden = [] }: { kind: Kind; items: { id: string; node: ReactNode }[]; heads?: { pinned: string; rest: string }; hidden?: string[] }) {
   const L = usePins(kind);
   const pinned = L.map((id) => items.find((x) => x.id === id)).filter((x) => !!x);
   const rest = items.filter((x) => !L.includes(x.id));
+  const shown = (X: { id: string }[]) => X.filter((x) => !hidden.includes(x.id)).length;
+  const nPinned = shown(pinned);
+  const row = (x: { id: string; node: ReactNode }) => <div key={x.id} hidden={hidden.includes(x.id)}>{x.node}</div>;
   return (
     <>
-      {heads && pinned.length > 0 && <div className="pinhead">★ {heads.pinned} ({pinned.length}) · bấm ↑ ↓ để xếp ưu tiên</div>}
-      {pinned.map((x) => <Fragment key={x.id}>{x.node}</Fragment>)}
-      {heads && pinned.length > 0 && rest.length > 0 && <div className="pinhead">{heads.rest}</div>}
-      {rest.map((x) => <Fragment key={x.id}>{x.node}</Fragment>)}
+      {heads && nPinned > 0 && <div className="pinhead">★ {heads.pinned} ({nPinned}){hidden.length === 0 && " · bấm ↑ ↓ để xếp ưu tiên"}</div>}
+      <div className={hidden.length ? "nomove" : undefined}>{pinned.map(row)}</div>
+      {heads && nPinned > 0 && shown(rest) > 0 && <div className="pinhead">{heads.rest}</div>}
+      {rest.map(row)}
     </>
   );
 }
