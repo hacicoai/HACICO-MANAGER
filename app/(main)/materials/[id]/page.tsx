@@ -1,0 +1,13 @@
+import { notFound } from "next/navigation";
+import MaterialTicket from "@/components/MaterialTicket";
+import { getLookups, getMe } from "@/lib/data";
+import { loadMaterial } from "@/lib/materials-data";
+
+export default async function MaterialPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const [{ supabase, me }, lk, m] = await Promise.all([getMe(), getLookups(), loadMaterial(id)]);
+  if (!m) notFound();
+  // Mở phiếu thì tắt chuông của phiếu đó
+  await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("user_id", me.id).eq("url", `/materials/${id}`).is("read_at", null);
+  return <MaterialTicket key={id} initial={m} projects={lk.projects.map((p) => ({ id: p.id, name: p.name }))} />;
+}

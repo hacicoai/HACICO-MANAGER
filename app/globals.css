@@ -202,3 +202,35 @@ form.f .permset label.check{align-items:flex-start;padding:6px 0;cursor:pointer}
 .permset input[type=checkbox]{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--g)}
 .permset small{display:block;color:var(--mute);font-size:13px}
 form.f .daychk label{display:flex;font-size:14px;color:var(--ink);cursor:pointer}
+
+
+/* Vật tư */
+.mflow{display:flex;flex-wrap:wrap;gap:6px 18px;list-style:none;margin:10px 0 12px;padding:0}
+.mflow li{position:relative;font-size:12.5px;padding:4px 9px;border-radius:6px;background:var(--soft);color:var(--mute)}
+.mflow li:not(:last-child)::after{content:"→";position:absolute;right:-16px;color:var(--mute);font-weight:400}
+.mflow li.done{background:light-dark(#d5ebe2,#1d3d33);color:var(--ink)}
+.mflow li.now{background:var(--g);color:#fff;font-weight:600}
+.mcard{display:block;text-decoration:none;margin-bottom:10px;padding:14px 16px}
+.mcard:hover{border-color:var(--g2)}
+.mcard.mine{border-left:4px solid #f59e0b}
+.mcard .mflow{margin-bottom:0}
+.mcard-head{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:6px}
+.mcard-head strong{font-size:16.5px}
+.mlines{border:1px solid var(--line);border-radius:10px;padding:8px 12px 12px;margin:0}
+.mline{display:grid;grid-template-columns:2.2fr 2fr 1fr 1fr auto;gap:8px;align-items:end;margin-bottom:10px}
+.mline .btn{min-height:44px;min-width:40px}
+.num{text-align:right}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tabs.taskbar{margin-bottom:10px}
+.mitems .inp{min-width:110px;padding:8px}
+.mtotal{text-align:right;margin:12px 0 0}.mtotal b{font-size:19px;margin-left:8px}
+.mtodo{border-left:4px solid #f59e0b}
+.mtodo .f{display:grid;gap:12px}
+.mfile{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)}
+.mfile a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mfile .tag{flex:none}
+@media(max-width:700px){
+  .mline{grid-template-columns:1fr 1fr auto;padding-bottom:12px;border-bottom:1px solid var(--line)}
+  .mline label:nth-child(-n+2){grid-column:1/-1}
+  .stack td.num{text-align:left}
+}
