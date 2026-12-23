@@ -30,7 +30,7 @@ Next.js 15 (React 19) · Supabase (Postgres, đăng nhập, lưu ảnh, realtime
 2. Vào **SQL Editor**, dán toàn bộ nội dung file `supabase/schema.sql`, bấm **Run**.
    Sau đó dán tiếp file `supabase/migrations/002_nhieu_quy_trinh.sql`, bấm **Run** (thêm danh sách quy trình),
    rồi file `supabase/migrations/003_cham_cong.sql`, bấm **Run** (thêm chấm công).
-   Làm tương tự lần lượt với các file 004 đến 014 trong cùng thư mục.
+   Làm tương tự lần lượt với các file 004 đến 015 trong cùng thư mục.
 3. Vào **Authentication → Sign In / Providers → Email**: tắt **Allow new users to sign up** (chỉ quản trị tạo tài khoản) và tắt **Confirm email**.
 4. Vào **Authentication → Users → Add user**: tạo tài khoản đầu tiên (của Giám đốc). Tài khoản đầu tiên tự động có quyền Quản trị.
 5. Vào **Project Settings → API**: ghi lại *Project URL*, *anon key*, *service_role key*.

@@ -1,11 +1,15 @@
 "use client";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { addMaterialFile, cancelMaterial, confirmMaterial, quoteMaterial, reviewMaterial } from "@/app/material-actions";
+import { addMaterialFile, assignMaterial, cancelMaterial, confirmMaterial, quoteMaterial, reviewMaterial } from "@/app/material-actions";
+import AssigneePicker from "@/components/AssigneePicker";
+import Dialog from "@/components/Dialog";
 import MaterialForm from "@/components/MaterialForm";
 import MaterialSteps from "@/components/MaterialSteps";
+import MaterialStepView from "@/components/MaterialStepView";
 import { fmtDate, fmtDateTime } from "@/lib/format";
-import { finalPrice, FLOW, flowIndex, fmtMoney, fmtNum, isFileOnly, itemsTotal, materialCode, MATERIAL_STEPS, parsePrice, STEP, type MaterialDetail } from "@/lib/materials";
+import { doersNow, finalPrice, FLOW, flowIndex, fmtMoney, fmtNum, isFileOnly, itemsTotal, materialCode, MATERIAL_STEPS, parsePrice, STEP, type MaterialDetail } from "@/lib/materials";
+import type { Profile } from "@/lib/types";
 import { MATERIAL_ACCEPT, uploadMaterialFile } from "@/lib/material-upload";
 
 type Result = { error?: string; data?: MaterialDetail | null };
@@ -22,7 +26,7 @@ const TODO: Record<number, { title: string; hint: string; button: string; note: 
 
 const FINAL = { title: "Quản trị duyệt giá", hint: "Trưởng phòng đã duyệt. Duyệt thì chuyển sang đặt hàng, trả lại thì lấy giá lại.", button: "Duyệt giá lần cuối", note: "Ghi chú, hoặc lý do nếu trả lại" };
 
-export default function MaterialTicket({ initial, projects }: { initial: MaterialDetail; projects: { id: string; name: string }[] }) {
+export default function MaterialTicket({ initial, people, canViewSteps, projects }: { initial: MaterialDetail; people: Profile[]; canViewSteps: boolean; projects: { id: string; name: string }[] }) {
   const [m, setM] = useState(initial);
   const [note, setNote] = useState("");
   const [supplier, setSupplier] = useState(initial.supplier);
@@ -33,13 +37,18 @@ export default function MaterialTicket({ initial, projects }: { initial: Materia
   const [upload, setUpload] = useState("");
   const [err, setErr] = useState("");
 
-  // Phiếu mới từ máy chủ: đổi bước thì xóa các ô của bước cũ
+  const [view, setView] = useState<number | null>(null); // bước đang bấm xem trên thanh quy trình
+  const [pick, setPick] = useState<string[] | null>(null); // khác null: đang mở hộp giao việc
+
+  // Phiếu mới từ máy chủ: đổi bước thì xóa các ô của bước cũ, chỉ giao người thì giữ các ô đang nhập
+  const stateOf = (x: MaterialDetail) => JSON.stringify([x.step, x.price_checked, x.items]);
   const take = (r: Result) => {
     setErr(r.error ?? "");
     if (!r.data) return;
-    if (r.data.version !== m.version) {
+    if (stateOf(r.data) !== stateOf(m)) {
       setNote("");
       setDate("");
+      setView(null);
       setSupplier(r.data.supplier);
       setPrices(r.data.items.map((i) => (i.price ? fmtNum(i.price) : "")));
     }
@@ -68,6 +77,17 @@ export default function MaterialTicket({ initial, projects }: { initial: Materia
   const back = () => (note.trim() ? run(() => reviewMaterial(m.id, m.version, false, note)) : setErr("Hãy ghi lý do trả lại vào ô ghi chú."));
   const cancel = () => window.confirm(`Hủy phiếu ${materialCode(m.no)}? Phiếu đã hủy không mở lại được.`) && run(() => cancelMaterial(m.id, m.version));
 
+  // Bước này chưa giao ai thì gợi ý người đã làm bước trước
+  const openAssign = () => {
+    const last = Object.keys(m.doers ?? {}).map(Number).filter((s) => s < m.step && m.doers![s].length).sort((a, b) => b - a)[0];
+    const from = doersNow(m).length ? doersNow(m) : last !== undefined ? m.doers![last] : [];
+    setPick(from.filter((id) => people.some((p) => p.id === id)));
+  };
+  const assign = async (ids: string[]) => {
+    await run(() => assignMaterial(m.id, m.version, ids));
+    setPick(null);
+  };
+
   const attach = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = "";
@@ -95,6 +115,7 @@ export default function MaterialTicket({ initial, projects }: { initial: Materia
     ["Dự án", m.project_id ? <Link href={`/materials?project=${m.project_id}`}>{m.project}</Link> : "Mua chung, không theo dự án"],
     ["Người đặt", `${m.requester}, ${fmtDateTime(m.created_at)}`],
     ["Ngày cần", fmtDate(m.needed_date) || "—"],
+    ...(m.doerNames.length ? [["Người làm bước này", m.doerNames.join(", ")] as [string, string]] : []),
     ...(m.supplier ? [["Nhà cung cấp", m.supplier] as [string, string]] : []),
     ...(m.delivery_date ? [["Dự kiến giao", fmtDate(m.delivery_date)] as [string, string]] : []),
     ...(m.note ? [["Ghi chú", <span key="n" style={{ whiteSpace: "pre-wrap" }}>{m.note}</span>] as [string, React.ReactNode]] : []),
@@ -108,8 +129,9 @@ export default function MaterialTicket({ initial, projects }: { initial: Materia
           {m.canCancel && <button type="button" className="btn ghost sm" style={{ color: "var(--red)" }} disabled={busy} onClick={cancel}>Hủy phiếu</button>}
         </div>
       </div>
-      <MaterialSteps at={flowIndex(m)} cancelled={m.cancelled} />
-      {m.cancelled ? <p className="msg">Phiếu đã hủy.</p> : !m.canAct && <p className="msg">{m.step === STEP.done ? "✓ Phiếu đã hoàn thành." : `${FLOW[flowIndex(m)].wait}.`}</p>}
+      <MaterialSteps at={flowIndex(m)} cancelled={m.cancelled} picked={view} onPick={canViewSteps ? (i) => setView((v) => (v === i ? null : i)) : undefined} />
+      {view !== null && <MaterialStepView m={m} at={view} onClose={() => setView(null)} />}
+      {m.cancelled ? <p className="msg">Phiếu đã hủy.</p> : !m.canAct && <p className="msg">{m.step === STEP.done ? "✓ Phiếu đã hoàn thành." : `${FLOW[flowIndex(m)].wait}${m.doerNames.length ? `, đã giao ${m.doerNames.join(", ")}` : ""}.`}</p>}
       {err && <p className="msg err" role="alert">{err}</p>}
       {m.canAct && m.step === STEP.request && (
         <>
@@ -173,7 +195,13 @@ export default function MaterialTicket({ initial, projects }: { initial: Materia
             <div className={`panel${m.mine ? " mtodo" : ""}`}>
               <h2>{todo.title}</h2>
               <p className="meta">{quoting && fileOnly ? "Nhập nhà cung cấp và tổng tiền của cả lô vào ô Đơn giá ở trên, đính kèm báo giá ở mục Tệp đính kèm." : todo.hint}</p>
-              {!m.mine && <p className="msg">Bước này đang chờ người khác làm. Bạn là Quản trị nên có thể làm thay.</p>}
+              {m.canAssign && (
+                <div className="massign">
+                  <span>{m.doerNames.length ? <>Đã giao: <b>{m.doerNames.join(", ")}</b></> : "Chưa giao cho ai"}</span>
+                  <button type="button" className="btn lime sm" disabled={busy} onClick={openAssign}>{m.doerNames.length ? "Đổi người làm" : "Giao cho người khác"}</button>
+                </div>
+              )}
+              {!m.mine && <p className="msg">{m.doerNames.length ? "Bước này đã giao cho người khác" : "Bước này đang chờ người khác làm"}, bạn vẫn có thể làm thay ở dưới.</p>}
               <div className="f mact">
                 {quoting && <label className="lbl">Nhà cung cấp *<input className="inp" value={supplier} onChange={(e) => setSupplier(e.target.value)} /></label>}
                 {m.step === STEP.order && <label className="lbl">Ngày dự kiến giao<input className="inp" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>}
@@ -203,6 +231,16 @@ export default function MaterialTicket({ initial, projects }: { initial: Materia
           </div>
         </div>
       </div>
+      {pick && (
+        <Dialog title={`Giao người làm: ${FLOW[flowIndex(m)].name}`} onClose={() => setPick(null)}>
+          <AssigneePicker people={people} value={pick} onChange={setPick} label="Người làm" none="chưa chọn" />
+          <p className="meta">Người được giao sẽ nhận thông báo, xem được phiếu này và làm được bước {FLOW[flowIndex(m)].name}, kể cả nhân viên.</p>
+          <div className="acts">
+            <button type="button" className="btn" disabled={busy || !pick.length} onClick={() => assign(pick)}>{busy ? "Đang lưu…" : "Giao việc"}</button>
+            {doersNow(m).length > 0 && <button type="button" className="btn ghost" disabled={busy} onClick={() => assign([])}>Bỏ giao</button>}
+          </div>
+        </Dialog>
+      )}
     </>
   );
 }
