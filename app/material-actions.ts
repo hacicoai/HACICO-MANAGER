@@ -1,7 +1,7 @@
 "use server";
 
 import { getMe } from "@/lib/data";
-import { canActOn, canCancel, FILE_ITEM, finalPrice, FLOW, flowIndex, fmtMoney, itemsTotal, materialCode, permOf, STEP, type MaterialDetail, type MaterialItem, type MaterialRow } from "@/lib/materials";
+import { canActOn, canAssign, canCancel, doersNow, FILE_ITEM, finalPrice, FLOW, flowIndex, fmtMoney, itemsTotal, materialCode, permOf, STEP, type MaterialDetail, type MaterialItem, type MaterialRow } from "@/lib/materials";
 import { loadMaterial, materialUser } from "@/lib/materials-data";
 import { notifyNow } from "@/lib/notify";
 import { permsOf, type Perm } from "@/lib/perms";
@@ -48,19 +48,26 @@ async function saveFiles(requestId: string, files: NewFile[]): Promise<boolean> 
   return !error;
 }
 
-async function writeLog(requestId: string, action: string, note = "") {
+/** step: vị trí trong FLOW của bước vừa làm */
+async function writeLog(requestId: string, step: number, action: string, note = "") {
   const { me } = await getMe();
-  const { error } = await createAdminClient().from("material_logs").insert({ request_id: requestId, user_id: me.id, action, note });
+  const row = { request_id: requestId, user_id: me.id, action, note };
+  const admin = createAdminClient();
+  let { error } = await admin.from("material_logs").insert({ ...row, step });
+  // chưa chạy SQL 015 thì chưa có cột step: vẫn giữ lịch sử như cũ, SQL 015 sẽ tự xếp bước
+  if (error?.code === "PGRST204") ({ error } = await admin.from("material_logs").insert(row));
   if (error) console.error("Không ghi được lịch sử vật tư:", error);
 }
 
-/** Những người cần báo để làm một bước: người được giao quyền đó; không có ai khác thì báo Quản trị làm thay */
-async function doersOf(perm: Perm, exceptId: string): Promise<string[]> {
+/** Những người cần báo để làm một bước: người được giao đích danh, rồi tới người có quyền; không có ai khác thì báo Quản trị làm thay */
+async function doersOf(perm: Perm, exceptId: string, assigned: string[]): Promise<string[]> {
   const admin = createAdminClient();
   const [{ data }, groups] = await Promise.all([
     admin.from("profiles").select("id, role").eq("active", true).returns<{ id: string; role: Role }[]>(),
     loadPermGroups(admin),
   ]);
+  const named = (data ?? []).filter((p) => assigned.includes(p.id));
+  if (named.length) return named.map((p) => p.id);
   const all = (data ?? []).filter((p) => p.id !== exceptId && permsOf(p, groups ?? []).includes(perm));
   const staff = all.filter((p) => p.role !== "admin");
   return (perm !== "material.approve_price" && staff.length ? staff : all).map((p) => p.id);
@@ -77,7 +84,7 @@ async function tellNext(m: MaterialRow, note = "") {
   const name = `${materialCode(m.no)} ${m.title}`;
   const at = FLOW[flowIndex(m)];
   const perm = permOf(m);
-  const doers = perm ? await doersOf(perm, me.id) : m.step === STEP.request && m.created_by ? [m.created_by] : [];
+  const doers = perm ? await doersOf(perm, me.id, doersNow(m)) : m.step === STEP.request && m.created_by ? [m.created_by] : [];
   const title = m.step === STEP.request ? "Vật tư bị trả lại, cần sửa" : `Vật tư: ${at.wait.replace("Chờ", "chờ")}`;
   await tell(doers, { title, body: note ? `${name}: ${note}` : name, url }, me.id);
   if (m.created_by && !doers.includes(m.created_by)) {
@@ -113,13 +120,14 @@ export async function createMaterial(x: MaterialInput): Promise<{ error?: string
     await createAdminClient().from("material_requests").delete().eq("id", data.id);
     return { error: "Chưa lưu được tệp đính kèm, hãy bấm gửi lại." };
   }
-  await writeLog(data.id, "Đặt vật tư");
+  await writeLog(data.id, 0, "Đặt vật tư");
   await tellNext(data);
   return { id: data.id };
 }
 
-type Patch = Partial<Pick<MaterialRow, "title" | "project_id" | "needed_date" | "note" | "items" | "supplier" | "delivery_date" | "price_checked" | "step" | "cancelled">>;
-type Change = { patch: Patch; action: string; note?: string } | { error: string };
+type Patch = Partial<Pick<MaterialRow, "title" | "project_id" | "needed_date" | "note" | "items" | "supplier" | "delivery_date" | "price_checked" | "doers" | "step" | "cancelled">>;
+/** tell: báo riêng thay cho báo chuyển bước */
+type Change = { patch: Patch; action: string; note?: string; tell?: (after: MaterialRow) => Promise<void> } | { error: string };
 
 /** Khung chung: đọc phiếu theo quyền xem, tính thay đổi, chỉ ghi nếu phiếu chưa bị ai đổi từ lúc người dùng mở */
 async function change(id: string, version: number, make: (m: MaterialRow) => Change | Promise<Change>): Promise<Result> {
@@ -139,12 +147,13 @@ async function change(id: string, version: number, make: (m: MaterialRow) => Cha
     .maybeSingle<MaterialRow>();
   if (error) {
     console.error("Không lưu được phiếu vật tư:", error);
-    if (error.code === "PGRST204") return { error: "Giám đốc cần chạy file SQL 014_duyet_gia_hai_cap trong Supabase trước." };
+    if (error.code === "PGRST204") return { error: `Giám đốc cần chạy file SQL ${"doers" in c.patch ? "015_giao_nguoi_lam_vat_tu" : "014_duyet_gia_hai_cap"} trong Supabase trước.` };
     return { error: "Chưa lưu được, thử lại." };
   }
   if (!after) return { ...stale, data: await loadMaterial(id) };
-  await writeLog(id, c.action, c.note);
-  if (!after.cancelled) await tellNext(after, c.note);
+  await writeLog(id, flowIndex(m), c.action, c.note);
+  if (c.tell) await c.tell(after);
+  else if (!after.cancelled) await tellNext(after, c.note);
   return { data: await loadMaterial(id) };
 }
 
@@ -179,6 +188,30 @@ export async function reviewMaterial(id: string, version: number, ok: boolean, n
     if (!why) return { error: "Hãy ghi lý do trả lại." };
     if (price) return { patch: { step: STEP.quote, price_checked: false }, action: "Trả lại, yêu cầu lấy giá lại", note: why };
     return { patch: { step: STEP.request }, action: "Trả lại phiếu", note: why };
+  });
+}
+
+/** Giao người làm bước hiện tại (danh sách rỗng: bỏ giao, ai có quyền cũng làm) */
+export async function assignMaterial(id: string, version: number, ids: string[]): Promise<Result> {
+  const [u, { me }] = await Promise.all([materialUser(), getMe()]);
+  const want = [...new Set(ids)];
+  return change(id, version, async (m) => {
+    if (!canAssign(m, u)) return { error: "Bạn không giao được việc ở bước này." };
+    const { data } = await createAdminClient().from("profiles").select("id, full_name").eq("active", true).in("id", want);
+    const people = data ?? [];
+    if (people.length !== want.length) return { error: "Có người đã bị khóa tài khoản, hãy chọn lại." };
+    const had = doersNow(m);
+    const step = FLOW[flowIndex(m)].name;
+    return {
+      patch: { doers: { ...m.doers, [m.step]: want } },
+      action: want.length ? `Giao ${people.map((p) => p.full_name).join(", ")} làm bước ${step}` : `Bỏ giao bước ${step}`,
+      tell: (after) =>
+        tell(
+          want.filter((x) => !had.includes(x)),
+          { title: `${me.full_name} giao bạn: ${step} vật tư`, body: `${materialCode(after.no)} ${after.title}`, url: `/materials/${id}` },
+          me.id
+        ),
+    };
   });
 }
 

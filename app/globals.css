@@ -247,3 +247,12 @@ form.f .mpick{display:inline-flex;margin-top:8px;cursor:pointer;color:var(--g);f
 .prange input{flex:1 1 150px;color:var(--ink)}
 .pfound{margin-bottom:12px;font-size:14px}
 @media(max-width:700px){.prange select{flex:1 1 100%}.prange label{flex:1 1 100%}}
+.massign{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:8px 12px;border:1px solid var(--line);border-radius:8px;margin-bottom:12px}
+.mflow.pickable li{padding:0}
+.mflow.pickable button{all:unset;cursor:pointer;padding:6px 9px;border-radius:6px}
+.mflow.pickable button:hover{text-decoration:underline}
+.mflow.pickable button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.mflow li.picked{box-shadow:0 0 0 2px #f59e0b}
+.mview{border-top:4px solid #f59e0b}
+.mview p{margin:4px 0}.mview p>span{color:var(--mute)}
+.mflow.pickable li:not(:last-child)::after{top:50%;transform:translateY(-50%)}

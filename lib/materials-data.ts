@@ -1,6 +1,6 @@
 import "server-only";
 import { getLookups, getMe } from "@/lib/data";
-import { canActOn, canCancel, isTurnOf, MATERIAL_LIMIT, type MaterialDetail, type MaterialRow, type MaterialView } from "@/lib/materials";
+import { canActOn, canAssign, canCancel, doersNow, isAnyDoer, FLOW, isTurnOf, MATERIAL_LIMIT, toFlow, type MaterialDetail, type MaterialRow, type MaterialView } from "@/lib/materials";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /** Người đang đăng nhập, theo dạng canActOn / canCancel cần */
@@ -23,6 +23,7 @@ async function toViews(rows: MaterialRow[]): Promise<MaterialView[]> {
     ...m,
     project: m.project_id ? names.get(m.project_id) ?? "—" : "",
     requester: lk.people.find((p) => p.id === m.created_by)?.full_name ?? "—",
+    doerNames: doersNow(m).map((id) => lk.people.find((p) => p.id === id)?.full_name).filter((x): x is string => !!x),
     mine: isTurnOf(m, u),
   }));
 }
@@ -58,8 +59,15 @@ export async function loadMaterial(id: string): Promise<MaterialDetail | null> {
     ...view,
     canAct: canActOn(row, u),
     canCancel: canCancel(row, u),
-    canAttach: !row.cancelled && (row.created_by === u.id || u.can("material.buy") || u.can("material.approve") || u.can("material.approve_price")),
+    canAssign: canAssign(row, u),
+    canAttach: !row.cancelled && (row.created_by === u.id || isAnyDoer(row, u.id) || u.can("material.buy") || u.can("material.approve") || u.can("material.approve_price")),
+    stepDoers: FLOW.map((_, i) =>
+      Object.entries(row.doers ?? {})
+        .filter(([s]) => toFlow(Number(s)) === i)
+        .flatMap(([, ids]) => ids.map((x) => lk.people.find((p) => p.id === x)?.full_name ?? "—"))
+    ),
     logs: (logs ?? []).map((l) => ({
+      step: l.step ?? null,
       id: l.id,
       who: lk.people.find((p) => p.id === l.user_id)?.full_name ?? "—",
       action: l.action,

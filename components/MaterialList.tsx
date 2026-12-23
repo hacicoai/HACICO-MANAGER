@@ -57,6 +57,7 @@ export default function MaterialList({ list, project, projects }: { list: Materi
               <span>{isFileOnly(m.items) ? "Theo tệp đính kèm" : `${m.items.length} loại vật tư`}</span>
               {total > 0 && <b>{fmtMoney(total)}</b>}
               <span>· {m.requester} đặt {fmtDate(m.created_at)}</span>
+              {m.doerNames.length > 0 && <span>· Giao cho {m.doerNames.join(", ")}</span>}
               {m.needed_date && <span className={late ? "late" : ""}>· Cần {fmtDate(m.needed_date)}{late && " (trễ)"}</span>}
             </div>
             <MaterialSteps at={flowIndex(m)} cancelled={m.cancelled} />

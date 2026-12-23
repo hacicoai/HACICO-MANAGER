@@ -17,6 +17,10 @@ export const FLOW = MATERIAL_STEPS.flatMap((s): { name: string; wait: string }[]
     ? [{ name: "Trưởng phòng duyệt giá", wait: "Chờ trưởng phòng duyệt giá" }, { name: "Quản trị duyệt giá", wait: "Chờ Quản trị duyệt giá" }]
     : [s]
 );
+/** Người làm mỗi bước trong FLOW khi chưa giao cho ai cụ thể */
+export const FLOW_WHO = ["Người đặt", "Trưởng phòng", "Người có quyền lấy giá", "Trưởng phòng", "Quản trị", "Người có quyền đặt hàng", "Người đặt hoặc người có quyền đặt hàng", "Người có quyền lo giấy tờ", ""];
+/** Đổi cột step sang vị trí trong FLOW (bước duyệt giá lấy cấp đầu) */
+export const toFlow = (step: number) => (step > STEP.approvePrice ? step + 1 : step);
 type At = Pick<MaterialRow, "step" | "price_checked">;
 /** Vị trí của phiếu trong FLOW */
 export const flowIndex = (m: At) => (m.step > STEP.approvePrice || finalPrice(m) ? m.step + 1 : m.step);
@@ -42,16 +46,19 @@ export type MaterialRow = {
   step: number;
   cancelled: boolean;
   price_checked?: boolean; // chưa có khi chưa chạy SQL 014
+  doers?: Record<string, string[]>; // người được giao của từng bước; chưa có khi chưa chạy SQL 015
   version: number;
   created_by: string | null;
   created_at: string;
 };
-export type MaterialView = MaterialRow & { project: string; requester: string; mine: boolean };
+export type MaterialView = MaterialRow & { project: string; requester: string; doerNames: string[]; mine: boolean };
 export type MaterialDetail = MaterialView & {
   canAct: boolean;
   canCancel: boolean;
+  canAssign: boolean;
   canAttach: boolean;
-  logs: { id: string; who: string; action: string; note: string; created_at: string }[];
+  stepDoers: string[][]; // tên người được giao, theo vị trí trong FLOW
+  logs: { id: string; step: number | null; who: string; action: string; note: string; created_at: string }[];
   files: { id: string; name: string; step: number; url: string | null; created_at: string }[];
 };
 
@@ -60,21 +67,32 @@ const STEP_PERM: (Perm | null)[] = [null, "material.approve", "material.buy", "m
 
 export const permOf = (m: At): Perm | null => (finalPrice(m) ? "material.approve_price" : STEP_PERM[m.step]);
 
+/** Các bước giao được cho người cụ thể. Các bước phê duyệt thì không. */
+const isWork = (step: number) => step === STEP.quote || step === STEP.order || step === STEP.deliver || step === STEP.papers;
+/** Người được giao làm bước hiện tại */
+export const doersNow = (m: Pick<MaterialRow, "step" | "doers">): string[] => (isWork(m.step) ? m.doers?.[m.step] ?? [] : []);
+export const isAnyDoer = (m: Pick<MaterialRow, "doers">, id: string) => Object.values(m.doers ?? {}).some((L) => L.includes(id));
+
 type Who = { id: string; admin: boolean; can: (p: Perm) => boolean };
 
 /** Người này có xử lý được bước hiện tại không */
-export function canActOn(m: At & Pick<MaterialRow, "cancelled" | "created_by">, u: Who): boolean {
+export function canActOn(m: At & Pick<MaterialRow, "cancelled" | "created_by" | "doers">, u: Who): boolean {
   if (m.cancelled || m.step >= STEP.done) return false;
   if (u.admin) return true;
   const perm = permOf(m);
   if (perm && u.can(perm)) return true;
+  if (doersNow(m).includes(u.id)) return true;
   // Người đặt tự sửa phiếu bị trả lại, và xác nhận đã nhận hàng
   return m.created_by === u.id && (m.step === STEP.request || m.step === STEP.deliver);
 }
 
-/** Đang tới lượt người này. Quản trị làm thay được mọi bước, nhưng chỉ tính là tới lượt ở bước duyệt giá cuối và phiếu của mình. */
-export const isTurnOf = (m: At & Pick<MaterialRow, "cancelled" | "created_by">, u: Who): boolean =>
-  canActOn(m, u) && (!u.admin || finalPrice(m) || canActOn(m, { ...u, admin: false, can: () => false }));
+/** Giao việc: Quản trị và người có quyền làm bước đó. Người được giao không giao tiếp được. */
+export const canAssign = (m: At & Pick<MaterialRow, "cancelled">, u: Who): boolean =>
+  !m.cancelled && isWork(m.step) && (u.admin || u.can(permOf(m)!));
+
+/** Đang tới lượt người này. Đã giao cho ai thì chỉ là lượt của người đó, người khác có quyền vẫn làm thay được. Quản trị làm thay được mọi bước, nhưng chỉ tính là tới lượt ở bước duyệt giá cuối và phiếu của mình. */
+export const isTurnOf = (m: At & Pick<MaterialRow, "cancelled" | "created_by" | "doers">, u: Who): boolean =>
+  canActOn(m, u) && (doersNow(m).length ? doersNow(m).includes(u.id) : !u.admin || finalPrice(m) || canActOn(m, { ...u, admin: false, can: () => false }));
 
 /** Người đặt hủy được khi chưa đặt hàng; Quản trị hủy được tới khi hoàn thành */
 export const canCancel = (m: Pick<MaterialRow, "step" | "cancelled" | "created_by">, u: Who) =>
