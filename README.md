@@ -5,7 +5,8 @@ Dùng được trên máy tính và điện thoại (cài lên màn hình chính
 
 ## Tính năng
 
-- **Bảng công việc** 4 cột: Cần làm, Đang làm, Chờ duyệt, Hoàn thành. Kéo thả trên máy tính, bấm nút trên điện thoại.
+- **Bảng công việc** theo các bước Chờ nhận, Đã nhận, Đang làm, Chờ duyệt, Hoàn thành. Kéo thả trên máy tính, bấm nút trên điện thoại.
+- **Quy trình giao việc**: Giao việc → Nhận việc → Đang làm → Chờ duyệt → Hoàn thành. Người nhận thấy phiếu chưa hợp lý thì sửa thẳng trên phiếu (trạng thái Điều chỉnh), người giao bấm Đồng ý thì sang Đang làm. Hoàn thành chỉ bấm được từ Chờ duyệt; chưa đạt thì trả về Đang làm kèm lý do.
 - **Giao việc**: dự án, phòng ban, một hoặc nhiều người phụ trách, hạn, ưu tiên, % tiến độ, việc lặp lại hằng tháng (bảo trì định kỳ).
 - **Tự tạo việc**: nhân viên tự thêm việc cho mình và làm ngay, việc mang ký hiệu **✎ Tự tạo** để quản trị phân biệt với việc được giao.
 - **Trao đổi** trong từng việc, **ảnh hiện trường và tài liệu** đính kèm.
@@ -30,7 +31,7 @@ Next.js 15 (React 19) · Supabase (Postgres, đăng nhập, lưu ảnh, realtime
 2. Vào **SQL Editor**, dán toàn bộ nội dung file `supabase/schema.sql`, bấm **Run**.
    Sau đó dán tiếp file `supabase/migrations/002_nhieu_quy_trinh.sql`, bấm **Run** (thêm danh sách quy trình),
    rồi file `supabase/migrations/003_cham_cong.sql`, bấm **Run** (thêm chấm công).
-   Làm tương tự lần lượt với các file 004 đến 015 trong cùng thư mục.
+   Làm tương tự lần lượt với các file 004 đến 016 trong cùng thư mục.
 3. Vào **Authentication → Sign In / Providers → Email**: tắt **Allow new users to sign up** (chỉ quản trị tạo tài khoản) và tắt **Confirm email**.
 4. Vào **Authentication → Users → Add user**: tạo tài khoản đầu tiên (của Giám đốc). Tài khoản đầu tiên tự động có quyền Quản trị.
 5. Vào **Project Settings → API**: ghi lại *Project URL*, *anon key*, *service_role key*.

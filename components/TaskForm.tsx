@@ -15,6 +15,8 @@ export default function TaskForm({
   defaults,
   submitLabel,
   selfId,
+  flow,
+  adjusting,
   onDone,
 }: {
   action: (f: FormData) => Promise<{ error?: string }>;
@@ -27,6 +29,10 @@ export default function TaskForm({
   submitLabel: string;
   /** Tự tạo việc: người phụ trách luôn là người này, không hiện ô chọn người */
   selfId?: string;
+  /** Có quy trình giao việc (SQL 016): bước và tiến độ đổi ở trang chi tiết việc, không nhập ở đây */
+  flow?: boolean;
+  /** Người nhận đang điều chỉnh phiếu: không đổi được người phụ trách, có thêm ô lý do */
+  adjusting?: boolean;
   /** Gọi khi lưu xong mà không chuyển trang */
   onDone?: (f: FormData) => void;
 }) {
@@ -112,7 +118,7 @@ export default function TaskForm({
           </select>
         </label>
       )}
-      {selfId ? (
+      {adjusting ? null : selfId ? (
         <input type="hidden" name="assignee_ids" value={selfId} />
       ) : (
         <AssigneePicker people={active} value={who} onChange={pick} />
@@ -137,30 +143,38 @@ export default function TaskForm({
             ))}
           </select>
         </label>
-        <label>
-          Trạng thái
-          <select name="status" defaultValue={t.status ?? "todo"}>
-            {STATUSES.map((s) => (
-              <option key={s.key} value={s.key}>{s.label}</option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <div className="two">
+        {flow ? <input type="hidden" name="flow" value="1" /> : (
+          <label>
+            Trạng thái
+            <select name="status" defaultValue={t.status ?? "todo"}>
+              {STATUSES.filter((s) => s.key !== "accepted" && s.key !== "adjust").map((s) => (
+                <option key={s.key} value={s.key}>{s.label}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           Giờ dự kiến (để so với giờ làm thực tế)
           <input type="number" name="estimate_hours" min={0} step={0.5} inputMode="decimal" placeholder="VD: 8" defaultValue={t.estimate_hours ?? ""} />
           {t.estimate_hours != null && <input type="hidden" name="had_est" value="1" />}
         </label>
-        <label>
-          Tiến độ: {pct}%
-          <input type="range" name="progress" min={0} max={100} step={10} value={pct} onChange={(e) => setPct(+e.target.value)} />
-        </label>
+        {!flow && (
+          <label>
+            Tiến độ: {pct}%
+            <input type="range" name="progress" min={0} max={100} step={10} value={pct} onChange={(e) => setPct(+e.target.value)} />
+          </label>
+        )}
       </div>
       <label className="check">
         <input type="checkbox" name="repeat_monthly" defaultChecked={t.repeat_monthly ?? false} />
         Lặp lại hằng tháng (ví dụ bảo trì định kỳ): khi hoàn thành sẽ tự tạo việc cho tháng sau
       </label>
+      {adjusting && (
+        <label>
+          Lý do điều chỉnh (không bắt buộc)
+          <textarea name="adjust_note" rows={2} placeholder="VD: vật tư thứ Tư mới về" />
+        </label>
+      )}
       {err && <p className="msg err" role="alert" style={{ margin: 0 }}>{err}</p>}
       <div className="acts">
         <button className="btn" disabled={pending}>{pending ? "Đang lưu…" : submitLabel}</button>

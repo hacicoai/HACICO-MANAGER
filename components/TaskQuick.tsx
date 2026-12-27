@@ -12,7 +12,7 @@ export default function TaskQuick({ id, status, progress, canEdit }: { id: strin
   return (
     <div>
       <div className="steps" role="group" aria-label="Trạng thái">
-        {STATUSES.map((s) => (
+        {STATUSES.filter((s) => s.key !== "accepted" && s.key !== "adjust").map((s) => (
           <button
             key={s.key}
             type="button"

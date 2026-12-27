@@ -30,7 +30,7 @@ main{padding:24px 16px 96px}
 .filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
 .filters select,.filters input{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);min-height:44px;font-size:16px}
 .filters input{flex:1 1 220px}.filters select{flex:1 1 170px}
-.board{display:grid;grid-template-columns:repeat(4,minmax(250px,1fr));gap:12px;overflow-x:auto;padding-bottom:8px;scroll-snap-type:x mandatory}
+.board{display:grid;grid-template-columns:repeat(var(--n,4),minmax(230px,1fr));gap:12px;overflow-x:auto;padding-bottom:8px;scroll-snap-type:x mandatory}
 .col{background:light-dark(#e7eeeb,#0f1c19);border-radius:12px;padding:10px;min-height:220px;scroll-snap-align:start}
 .col.over{outline:2px dashed var(--g2)}
 .col h3{font-size:15px;display:flex;justify-content:space-between;padding:4px 4px 10px}
@@ -71,6 +71,8 @@ form.f label.check{display:flex;align-items:center;gap:8px;color:var(--ink);font
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .msg{padding:10px 12px;border-radius:8px;background:var(--soft);font-size:14px}
+.mflow li.now.adj{background:#c2501c}
+.msg.warn{white-space:pre-wrap;background:light-dark(#fff1d6,#3a2c0d)}
 .msg.err{background:light-dark(#fde7e3,#3b1a14);color:var(--red)}
 .comments p{margin:0}
 .comment{padding:10px 0;border-bottom:1px solid var(--line)}
@@ -89,7 +91,7 @@ form.f label.check{display:flex;align-items:center;gap:8px;color:var(--ink);font
   header.top .bar{flex-wrap:wrap;padding-top:6px}
   header.top nav{order:3;width:100%;padding-bottom:6px}
   .two{grid-template-columns:1fr}
-  .board{grid-template-columns:repeat(4,86vw)}
+  .board{grid-template-columns:repeat(var(--n,4),86vw)}
   table{font-size:13px}
   .stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute)}
 }

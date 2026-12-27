@@ -18,6 +18,7 @@ export function AssignScope({
   groups,
   defaults,
   meId,
+  flow,
   children,
 }: {
   departments: Department[];
@@ -26,6 +27,7 @@ export function AssignScope({
   groups: TaskGroup[] | null; // null = chưa chạy SQL 010
   defaults: Partial<Task>;
   meId: string;
+  flow: boolean; // đã chạy SQL 016
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -74,6 +76,7 @@ export function AssignScope({
             groups={into?.groups ? [...into.groups, ...(groups ?? []).filter((g) => g.project_id !== projectId)] : groups}
             defaults={{ ...defaults, project_id: projectId, group_id: into?.id ?? null }}
             selfId={self ? meId : undefined}
+            flow={flow}
             submitLabel={self ? "Tạo việc" : "Giao việc"}
             onDone={(f) => {
               const names = f.getAll("assignee_ids").map((id) => people.find((p) => p.id === id)?.full_name).filter(Boolean);

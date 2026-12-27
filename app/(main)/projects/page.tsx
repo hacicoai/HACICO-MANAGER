@@ -10,6 +10,7 @@ import TaskToggle from "@/components/TaskToggle";
 import TaskTree from "@/components/TaskTree";
 import { getLookups, getMe } from "@/lib/data";
 import { fmtDate, dayVN, fmtDateTime, isLate, stagePct, todayVN } from "@/lib/format";
+import { flowReady } from "@/lib/flow-data";
 import { getGroups } from "@/lib/groups";
 import { openMaterialCounts } from "@/lib/materials-data";
 import { getPins } from "@/lib/pins";
@@ -30,7 +31,7 @@ function Track({ L }: { L: Task[] }) {
 export default async function Projects() {
   const [{ me, supabase, can }, lk, tasks] = await Promise.all([getMe(), getLookups(), loadTasks({}, { allDone: true })]);
   // Ghim của người đang xem (null = chưa chạy SQL 008, ẩn nút ghim)
-  const [pinP, pinT, groups, materials] = await Promise.all([getPins(supabase, "project"), getPins(supabase, "task"), getGroups(supabase), openMaterialCounts()]);
+  const [pinP, pinT, groups, materials, flow] = await Promise.all([getPins(supabase, "project"), getPins(supabase, "task"), getGroups(supabase), openMaterialCounts(), flowReady(supabase)]);
   const lead = can("project.manage"); // sửa dự án, chuyển bước
   const editTasks = can("task.manage"); // sửa việc của người khác, quản lý nhóm việc
   const selfMade = selfMadeIds(tasks, lk.people);
@@ -41,7 +42,7 @@ export default async function Projects() {
   const projects = lk.projects;
   return (
     <PinScope project={pinP} task={pinT}>
-    <AssignScope meId={me.id} groups={groups} departments={lk.departments} people={lk.people} projects={projects} defaults={{ department_id: me.department_id, due_date: todayVN(7) }}>
+    <AssignScope flow={flow} meId={me.id} groups={groups} departments={lk.departments} people={lk.people} projects={projects} defaults={{ department_id: me.department_id, due_date: todayVN(7) }}>
       <div className="head">
         <h1>Dự án</h1>
         <div className="acts">

@@ -9,9 +9,11 @@ import { entryHours, fmtHours, sumHours, type TimeEntry } from "@/lib/timelog";
 import { getRunning, hasTimelog } from "@/lib/timelog-data";
 import FileUpload from "@/components/FileUpload";
 import SelfTag from "@/components/SelfTag";
+import TaskFlow from "@/components/TaskFlow";
 import TaskQuick from "@/components/TaskQuick";
 import { getLookups, getMe } from "@/lib/data";
 import { fmtDate, fmtDateTime, initials, isLate } from "@/lib/format";
+import { hasFlow, isApprover, isDoer } from "@/lib/flow";
 import { getGroups, groupPath } from "@/lib/groups";
 import { assigneesOf, PRIORITIES, selfMadeIds, type Task } from "@/lib/types";
 
@@ -46,7 +48,9 @@ export default async function TaskPage({
     : [];
   const name = (uid: string | null) => lk.people.find((p) => p.id === uid)?.full_name ?? "—";
   const lead = can("task.manage");
-  const canEdit = lead || assigneesOf(t).includes(me.id) || t.created_by === me.id;
+  const actor = { id: me.id, admin: me.role === "admin", manage: lead };
+  const flow = hasFlow(t);
+  const canEdit = flow ? isApprover(t, actor) : lead || assigneesOf(t).includes(me.id) || t.created_by === me.id;
   const canDelete = lead || t.created_by === me.id;
   const project = lk.projects.find((p) => p.id === t.project_id);
   const rows: [string, React.ReactNode][] = [
@@ -78,7 +82,11 @@ export default async function TaskPage({
       <div className="grid2">
         <div>
           <div className="panel">
-            <TaskQuick id={id} status={t.status} progress={t.progress} canEdit={canEdit} />
+            {flow ? (
+              <TaskFlow id={id} status={t.status} progress={t.progress} note={t.status_note ?? ""} doer={isDoer(t, actor)} approver={canEdit} doers={assigneesOf(t).map(name).join(", ")} giver={t.created_by ? name(t.created_by) : "người giao"} />
+            ) : (
+              <TaskQuick id={id} status={t.status} progress={t.progress} canEdit={canEdit} />
+            )}
             {t.description && <p style={{ whiteSpace: "pre-wrap" }}>{t.description}</p>}
             <table><tbody>
               {rows.map(([k, v]) => (
@@ -94,7 +102,7 @@ export default async function TaskPage({
                   Đã làm <b className={est != null && logged > est ? "overh" : ""}>{fmtHours(logged)} giờ</b>
                   {est != null ? <> / dự kiến {fmtHours(est)} giờ{logged > est ? ` (vượt ${fmtHours(logged - est)} giờ)` : ""}</> : <span className="meta"> · chưa đặt giờ dự kiến</span>}
                 </div>
-                {t.status !== "done" && <TimerButton taskId={id} running={running} />}
+                {t.status !== "done" && t.status !== "adjust" && <TimerButton taskId={id} running={running} />}
               </div>
               {est != null && est > 0 && (
                 <div className="hbar" style={{ marginBottom: 10 }}><i className={logged > est ? "overh" : ""} style={{ width: `${Math.min(100, (logged / est) * 100)}%` }} /></div>

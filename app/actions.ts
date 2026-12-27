@@ -6,10 +6,11 @@ import { getLookups, getMe } from "@/lib/data";
 import { notify } from "@/lib/notify";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { todayVN } from "@/lib/format";
+import { fmtDate, todayVN } from "@/lib/format";
 import { cleanPerms, DEFAULT_PERMS, permsOf, type Perm, type PermGroup } from "@/lib/perms";
 import { loadPermGroups } from "@/lib/perms-data";
-import { assigneesOf, STATUSES, type Role, type Status, type Task } from "@/lib/types";
+import { assigneesOf, PRIORITIES, STATUSES, type Role, type Status, type Task } from "@/lib/types";
+import { canAdjust, firstStatus, flowError, hasFlow, isApprover, needsReason, type Actor } from "@/lib/flow";
 import type { TaskGroup } from "@/lib/groups";
 import { hasTarget, recipients, type NoticeData, type NoticeGroup, type NoticeRow, type Targets } from "@/lib/notices";
 import { loadNotices } from "@/lib/notices-data";
@@ -65,9 +66,10 @@ function taskFields(f: FormData) {
     assignee_ids,
     due_date: orNull(str(f, "due_date")),
     priority: str(f, "priority") || "normal",
-    status: (str(f, "status") || "todo") as Status,
-    progress: Math.max(0, Math.min(100, Number(str(f, "progress")) || 0)),
     repeat_monthly: f.get("repeat_monthly") === "on",
+    // có quy trình giao việc (SQL 016) thì biểu mẫu không có ô trạng thái, tiến độ
+    ...(f.has("status") ? { status: str(f, "status") as Status } : {}),
+    ...(f.has("progress") ? { progress: Math.max(0, Math.min(100, Number(str(f, "progress")) || 0)) } : {}),
     // chỉ gửi khi có nhập, để vẫn lưu được nếu chưa chạy SQL 006
     ...(str(f, "start_date") || f.get("had_start") ? { start_date: orNull(str(f, "start_date")) } : {}),
     // giờ dự kiến: chỉ gửi khi có nhập (cần SQL 007)
@@ -77,7 +79,7 @@ function taskFields(f: FormData) {
   };
 }
 
-type TaskFields = ReturnType<typeof taskFields>;
+type TaskFields = ReturnType<typeof taskFields> & { status_note?: string };
 type SaveResult = { data: Task | null; error: { code: string; message: string } | null };
 
 // Chưa chạy SQL 009 thì chưa có cột assignee_ids: giao một người vẫn lưu được như cũ,
@@ -94,7 +96,8 @@ async function saveTask(fields: TaskFields, run: (x: Partial<TaskFields>) => Pro
 
 async function insertTask(f: FormData): Promise<{ id: string } | { error: string }> {
   const { supabase, me } = await getMe();
-  const fields = taskFields(f);
+  const fields: TaskFields = taskFields(f);
+  if (f.has("flow")) fields.status = firstStatus(fields.assignee_ids, me.id);
   if (!fields.title) return { error: "Chưa nhập tên công việc." };
   const { data, error } = await saveTask(fields, (x) =>
     supabase.from("tasks").insert({ ...x, created_by: me.id }).select().single<Task>()
@@ -117,19 +120,36 @@ export async function createTaskHere(f: FormData): Promise<{ error?: string }> {
   return "error" in r ? r : {};
 }
 
-async function afterChange(before: Task, after: Task, actor: { id: string; full_name: string }) {
+/** Tiêu đề thông báo khi việc chuyển bước */
+function stepTitle(before: Task, after: Task, name: string): string {
+  switch (after.status) {
+    case "review": return `Việc chờ duyệt: ${after.title}`;
+    case "accepted": return `${name} đã nhận việc`;
+    case "adjust": return `${name} đã điều chỉnh phiếu giao việc, chờ bạn đồng ý`;
+    case "todo": if (before.status === "adjust") return `${name} đã sửa phiếu và giao lại việc`; break;
+    case "doing":
+      if (before.status === "review") return `${name} trả lại việc, cần làm tiếp`;
+      if (before.status === "adjust") return `${name} đồng ý điều chỉnh, bắt đầu làm việc`;
+      if (before.status === "done") return `${name} mở lại việc`;
+      return `${name} bắt đầu làm việc`;
+    case "done": if (before.status === "review") return `${name} đã duyệt hoàn thành`; break;
+  }
+  return `${name} chuyển sang "${statusLabel(after.status)}"`;
+}
+
+async function afterChange(before: Task, after: Task, actor: { id: string; full_name: string }, reason = "") {
   const had = assigneesOf(before);
   const added = assigneesOf(after).filter((x) => !had.includes(x));
   if (added.length) {
     await notify(added, { title: `${actor.full_name} giao việc cho bạn`, body: after.title, taskId: after.id }, actor.id);
   }
   if (after.status !== before.status) {
-    const label = statusLabel(after.status);
     await notify(
-      [after.created_by, ...assigneesOf(after)],
+      // người mới được giao đã có thông báo riêng ở trên
+      [after.created_by, ...assigneesOf(after)].filter((x) => !x || !added.includes(x)),
       {
-        title: after.status === "review" ? `Việc chờ duyệt: ${after.title}` : `${actor.full_name} chuyển sang "${label}"`,
-        body: after.title,
+        title: stepTitle(before, after, actor.full_name),
+        body: reason ? `${after.title}: ${reason.slice(0, 140)}` : after.title,
         taskId: after.id,
       },
       actor.id
@@ -144,6 +164,7 @@ async function afterChange(before: Task, after: Task, actor: { id: string; full_
         assignee_id: after.assignee_id,
         ...(after.assignee_ids ? { assignee_ids: after.assignee_ids } : {}),
         created_by: after.created_by,
+        ...(hasFlow(after) ? { status: firstStatus(assigneesOf(after), after.created_by) } : {}),
         priority: after.priority,
         due_date: addMonth(after.due_date),
         ...(after.start_date ? { start_date: addMonth(after.start_date) } : {}),
@@ -154,11 +175,75 @@ async function afterChange(before: Task, after: Task, actor: { id: string; full_
   }
 }
 
+const actorOf = (me: { id: string; role: Role }, can: (p: Perm) => boolean): Actor => ({ id: me.id, admin: me.role === "admin", manage: can("task.manage") });
+
+/** Các chỗ khác nhau giữa phiếu cũ và phiếu người nhận vừa sửa, mỗi chỗ một dòng */
+async function ticketChanges(a: Task, b: TaskFields): Promise<string[]> {
+  const lk = await getLookups();
+  const nameOf = (list: { id: string; name: string }[]) => (v: unknown) => list.find((x) => x.id === v)?.name ?? "(không)";
+  const text = (v: unknown) => (v ? `“${String(v).slice(0, 300)}”` : "(trống)");
+  const date = (v: unknown) => (v ? fmtDate(String(v)) : "(trống)");
+  const rows: [keyof TaskFields & keyof Task, string, (v: unknown) => string][] = [
+    ["title", "Tên công việc", text],
+    ["description", "Mô tả", text],
+    ["project_id", "Dự án", nameOf(lk.projects)],
+    ["department_id", "Phòng ban", nameOf(lk.departments)],
+    ["start_date", "Ngày bắt đầu", date],
+    ["due_date", "Hạn", date],
+    ["priority", "Ưu tiên", (v) => PRIORITIES.find((p) => p.key === v)?.label ?? ""],
+    ["estimate_hours", "Giờ dự kiến", (v) => (v == null ? "(trống)" : String(Number(v)))],
+    ["repeat_monthly", "Lặp lại hằng tháng", (v) => (v ? "có" : "không")],
+  ];
+  // xuống dòng trong ô mô tả gửi lên là \r\n, trong cơ sở dữ liệu có thể là \n
+  const norm = (v: unknown) => (typeof v === "string" ? v.replace(/\r\n/g, "\n") : v ?? null);
+  const out = rows
+    .filter(([k, , show]) => k in b && norm(a[k]) !== norm(b[k]) && show(a[k]) !== show(b[k]))
+    .map(([k, label, show]) => `${label}: ${show(a[k])} → ${show(b[k])}`);
+  if ("group_id" in b && (a.group_id ?? null) !== (b.group_id ?? null)) out.push("Nhóm việc: đã đổi");
+  return out;
+}
+
+/** Người nhận sửa thẳng phiếu giao việc: lưu phần sửa, chuyển sang Điều chỉnh và báo người giao */
+async function adjustTask(before: Task, fields: TaskFields, why: string, me: { id: string; full_name: string }): Promise<{ error?: string }> {
+  if (!fields.title) return { error: "Chưa nhập tên công việc." };
+  const { assignee_id: _a, assignee_ids: _b, progress: _p, ...content } = fields; // không đổi người phụ trách
+  const changes = await ticketChanges(before, fields);
+  if (!changes.length) return { error: "Bạn chưa sửa gì trên phiếu. Nếu phiếu đã hợp lý thì quay lại bấm Nhận việc." };
+  const note = [...changes, ...(why ? [`Lý do: ${why.slice(0, 1000)}`] : [])].join("\n");
+  const supabase = await createClient();
+  const { data: after, error } = await supabase
+    .from("tasks")
+    .update({ ...content, status: "adjust", status_note: note })
+    .eq("id", before.id)
+    .eq("status", before.status)
+    .select()
+    .maybeSingle<Task>();
+  if (error) return { error: error.message };
+  if (!after) return { error: "Việc này vừa có người chuyển bước. Tải lại trang để xem mới nhất." };
+  await supabase.from("task_comments").insert({ task_id: before.id, author_id: me.id, body: `Đã điều chỉnh phiếu giao việc:\n${note}` });
+  await afterChange(before, after, me, note);
+  revalidatePath("/", "layout");
+  redirect(`/tasks/${before.id}`);
+}
+
 export async function updateTask(id: string, f: FormData): Promise<{ error?: string }> {
-  const { supabase, me } = await getMe();
+  const { supabase, me, can } = await getMe();
   const { data: before } = await supabase.from("tasks").select("*").eq("id", id).single<Task>();
   if (!before) return { error: "Không tìm thấy công việc." };
-  const { data: after, error } = await saveTask(taskFields(f), (x) =>
+  const fields: TaskFields = taskFields(f);
+  if (hasFlow(before)) {
+    if (canAdjust(before, actorOf(me, can))) return adjustTask(before, fields, str(f, "adjust_note"), me);
+    if (!isApprover(before, actorOf(me, can))) return { error: "Bước này chỉ người giao việc hoặc quản lý mới sửa được phiếu. Cần đổi gì, bạn nhắn trong phần Trao đổi." };
+    delete fields.status; // trang mở sẵn từ trước khi có quy trình vẫn gửi ô trạng thái
+    // Không đồng ý với phần người nhận điều chỉnh nên sửa lại, hoặc đổi hẳn sang người khác: việc quay về bước Giao việc
+    const had = assigneesOf(before);
+    const swapped = before.status !== "done" && fields.assignee_ids.length > 0 && !fields.assignee_ids.some((x) => had.includes(x));
+    if (before.status === "adjust" || swapped) {
+      fields.status = firstStatus(fields.assignee_ids, before.created_by);
+      fields.status_note = "";
+    }
+  }
+  const { data: after, error } = await saveTask(fields, (x) =>
     supabase.from("tasks").update(x).eq("id", id).select().single<Task>()
   );
   if (error?.code === "NEED_009") return { error: error.message };
@@ -168,13 +253,33 @@ export async function updateTask(id: string, f: FormData): Promise<{ error?: str
   redirect(`/tasks/${id}`);
 }
 
-export async function setTaskStatus(id: string, status: Status) {
-  const { supabase, me } = await getMe();
+export async function setTaskStatus(id: string, status: Status, why = ""): Promise<{ ok: boolean; error?: string }> {
+  const { supabase, me, can } = await getMe();
   const { data: before } = await supabase.from("tasks").select("*").eq("id", id).single<Task>();
   if (!before || before.status === status) return { ok: true };
-  const { data: after, error } = await supabase.from("tasks").update({ status }).eq("id", id).select().single<Task>();
-  if (error || !after) return { ok: false, error: "Bạn không có quyền sửa công việc này." };
-  await afterChange(before, after, me);
+  const flow = hasFlow(before);
+  const ask = flow && needsReason(before.status, status);
+  const reason = ask ? why.trim().slice(0, 1000) : "";
+  if (flow) {
+    const no = flowError(before, status, actorOf(me, can));
+    if (no) return { ok: false, error: no };
+    if (ask && !reason) return { ok: false, error: "Bước này cần ghi lý do. Hãy mở việc đó ra để ghi." };
+  }
+  // chỉ đổi nếu việc vẫn đang ở bước vừa xem, tránh hai người bấm cùng lúc
+  const { data: after, error } = await supabase
+    .from("tasks")
+    .update(flow ? { status, status_note: reason } : { status })
+    .eq("id", id)
+    .eq("status", before.status)
+    .select()
+    .maybeSingle<Task>();
+  if (error) return { ok: false, error: "Bạn không có quyền sửa công việc này." };
+  if (!after) return { ok: false, error: "Việc này vừa có người chuyển bước. Tải lại trang để xem mới nhất." };
+  if (reason) {
+    const label = before.status === "done" ? "Mở lại việc" : "Trả lại việc";
+    await supabase.from("task_comments").insert({ task_id: id, author_id: me.id, body: `${label}: ${reason}` });
+  }
+  await afterChange(before, after, me, reason);
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -183,8 +288,8 @@ export async function setTaskProgress(id: string, progress: number) {
   const { supabase } = await getMe();
   const p = Math.max(0, Math.min(100, Math.round(progress)));
   const patch: { progress: number; status?: Status } = { progress: p };
-  const { data: t } = await supabase.from("tasks").select("status").eq("id", id).single();
-  if (t?.status === "todo" && p > 0) patch.status = "doing";
+  const { data: t } = await supabase.from("tasks").select("*").eq("id", id).single<Task>();
+  if (t && !hasFlow(t) && t.status === "todo" && p > 0) patch.status = "doing";
   await supabase.from("tasks").update(patch).eq("id", id);
   revalidatePath("/", "layout");
 }
@@ -611,13 +716,18 @@ export async function startTimer(taskId: string): Promise<{ ok: boolean; error?:
   const { data: t } = await supabase.from("tasks").select("*").eq("id", taskId).maybeSingle<Task>();
   if (!t) return { ok: false, error: "Không tìm thấy công việc." };
   if (t.status === "done") return { ok: false, error: "Việc này đã hoàn thành, không bấm giờ được nữa." };
+  if (t.status === "adjust") return { ok: false, error: "Việc đang chờ người giao điều chỉnh, chưa bấm giờ được." };
   const admin = createAdminClient();
   const now = new Date().toISOString();
   const stop = await admin.from("time_entries").update({ ended_at: now }).eq("user_id", me.id).is("ended_at", null);
   if (stop.error) return { ok: false, error: NEED_007 };
   const { error } = await admin.from("time_entries").insert({ user_id: me.id, task_id: taskId, started_at: now });
   if (error) return { ok: false, error: error.message };
-  if (t.status === "todo" && assigneesOf(t).includes(me.id)) await admin.from("tasks").update({ status: "doing" }).eq("id", taskId);
+  // Bấm giờ là đã nhận và bắt đầu làm: chuyển bước và báo người giao
+  if ((t.status === "todo" || t.status === "accepted") && assigneesOf(t).includes(me.id)) {
+    const { data: after } = await admin.from("tasks").update({ status: "doing" }).eq("id", taskId).eq("status", t.status).select().maybeSingle<Task>();
+    if (after) await afterChange(t, after, me);
+  }
   revalidatePath("/", "layout");
   return { ok: true };
 }

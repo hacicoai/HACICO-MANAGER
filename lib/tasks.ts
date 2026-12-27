@@ -5,7 +5,7 @@ import type { Task } from "@/lib/types";
 
 export type TaskFilter = { q?: string; user?: string; dept?: string; project?: string; status?: string };
 
-const STATUS_KEYS = ["todo", "doing", "review", "done"];
+const STATUS_KEYS = ["todo", "adjust", "accepted", "doing", "review", "done"];
 
 /** Việc chưa xong + việc đã xong trong 30 ngày gần đây */
 export async function loadTasks(f: TaskFilter, opts: { allDone?: boolean } = {}) {
