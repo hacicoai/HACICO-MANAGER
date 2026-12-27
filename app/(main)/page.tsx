@@ -6,6 +6,7 @@ import PinnedTasks, { type PinTask } from "@/components/PinnedTasks";
 import TaskTable from "@/components/TaskTable";
 import { getLookups, getMe } from "@/lib/data";
 import { getPins } from "@/lib/pins";
+import { getScores } from "@/lib/scores";
 import { loadTasks, type TaskFilter } from "@/lib/tasks";
 import { selfMadeIds, type Task } from "@/lib/types";
 
@@ -16,7 +17,7 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
   const projects = Object.fromEntries(lk.projects.map((p) => [p.id, p.name]));
   const kanban = f.view === "the";
   // Việc đã ghim: luôn hiện trên cùng (không phụ thuộc bộ lọc), theo thứ tự ưu tiên tự xếp
-  const pinIds = await getPins(supabase, "task");
+  const [pinIds, scores] = await Promise.all([getPins(supabase, "task"), getScores(supabase, me.role)]);
   const missing = (pinIds ?? []).filter((id) => !tasks.some((t) => t.id === id));
   const extra = missing.length ? (((await supabase.from("tasks").select("*").in("id", missing)).data ?? []) as Task[]) : [];
   // Chỉ gửi xuống trình duyệt vài trường cần cho danh sách ghim. Dạng bảng có nút ghim
@@ -60,9 +61,9 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
         </>
       ) : (
         <>
-          <TaskTable tasks={tasks} people={people} projects={projects} selfMade={selfMade} canPin={!!pinIds} />
-          {f.status !== "done" && (
-            <p style={{ color: "var(--mute)", fontSize: 13 }}>Việc đã hoàn thành chỉ hiện những việc xong trong 30 ngày qua. Chọn trạng thái “Hoàn thành” để xem tất cả.</p>
+          <TaskTable tasks={tasks} people={people} projects={projects} selfMade={selfMade} canPin={!!pinIds} scores={scores} />
+          {f.status !== "done" && f.status !== "failed" && (
+            <p style={{ color: "var(--mute)", fontSize: 13 }}>Việc hoàn thành hoặc không hoàn thành chỉ hiện nếu đóng trong 30 ngày qua. Chọn đúng trạng thái đó ở bộ lọc để xem tất cả.</p>
           )}
         </>
       )}

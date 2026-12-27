@@ -4,6 +4,7 @@ import { addComment, deleteTask, deleteTimeEntry } from "@/app/actions";
 import TimerButton from "@/components/TimerButton";
 import { PinButton, PinScope } from "@/components/Pin";
 import { getPins } from "@/lib/pins";
+import { getScores } from "@/lib/scores";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { entryHours, fmtHours, sumHours, type TimeEntry } from "@/lib/timelog";
 import { getRunning, hasTimelog } from "@/lib/timelog-data";
@@ -13,9 +14,9 @@ import TaskFlow from "@/components/TaskFlow";
 import TaskQuick from "@/components/TaskQuick";
 import { getLookups, getMe } from "@/lib/data";
 import { fmtDate, fmtDateTime, initials, isLate } from "@/lib/format";
-import { hasFlow, isApprover, isDoer } from "@/lib/flow";
+import { canScore, hasFlow, isApprover, isDoer } from "@/lib/flow";
 import { getGroups, groupPath } from "@/lib/groups";
-import { assigneesOf, PRIORITIES, selfMadeIds, type Task } from "@/lib/types";
+import { assigneesOf, isClosed, PRIORITIES, selfMadeIds, type Task } from "@/lib/types";
 
 export default async function TaskPage({
   params,
@@ -31,7 +32,7 @@ export default async function TaskPage({
   const { data: t } = await supabase.from("tasks").select("*").eq("id", id).single<Task>();
   if (!t) notFound();
   // Người xem được việc thì xem được toàn bộ giờ đã bấm cho việc đó
-  const [{ data: comments }, { data: files }, { data: ents }, running, timelog, pins, groups] = await Promise.all([
+  const [{ data: comments }, { data: files }, { data: ents }, running, timelog, pins, groups, scores, { data: prev }, { data: nextT }] = await Promise.all([
     supabase.from("task_comments").select("*").eq("task_id", id).order("created_at"),
     supabase.from("task_files").select("*").eq("task_id", id).order("created_at"),
     createAdminClient().from("time_entries").select("id, user_id, task_id, started_at, ended_at").eq("task_id", id).order("started_at", { ascending: false }).limit(500),
@@ -39,6 +40,10 @@ export default async function TaskPage({
     hasTimelog(supabase),
     getPins(supabase, "task"),
     t.group_id ? getGroups(supabase, t.project_id ?? undefined) : null,
+    getScores(supabase, me.role, id),
+    // việc cũ / việc mới khi giao lại cho người khác; người không được xem việc kia thì không có liên kết
+    supabase.from("tasks").select("id, title, assignee_id, assignee_ids").eq("reassigned_to", id).limit(1).maybeSingle<Task>(),
+    supabase.from("tasks").select("id, title, assignee_id, assignee_ids").eq("id", t.reassigned_to ?? id).maybeSingle<Task>(),
   ]);
   const entries = (ents ?? []) as TimeEntry[];
   const logged = sumHours(entries);
@@ -58,6 +63,8 @@ export default async function TaskPage({
     selfMadeIds([t], lk.people).length
       ? ["Người tạo", <span key="s">{name(t.created_by)} <SelfTag /></span>]
       : ["Người giao", name(t.created_by)],
+    ...(t.reassigned_to ? [["Đã giao lại cho", nextT ? <Link key="n" href={`/tasks/${nextT.id}`}>{assigneesOf(nextT).map(name).join(", ") || "người khác"}</Link> : "người khác"] as [string, React.ReactNode]] : []),
+    ...(prev ? [["Giao lại từ", <Link key="p" href={`/tasks/${prev.id}`}>việc của {assigneesOf(prev).map(name).join(", ") || "người khác"}</Link>] as [string, React.ReactNode]] : []),
     ["Dự án", project ? <Link href={`/projects#${project.id}`}>{project.name}</Link> : "—"],
     ...(t.group_id && groups ? [["Nhóm việc", groupPath(groups, t.group_id)] as [string, React.ReactNode]] : []),
     ["Phòng ban", lk.departments.find((d) => d.id === t.department_id)?.name ?? "—"],
@@ -83,7 +90,7 @@ export default async function TaskPage({
         <div>
           <div className="panel">
             {flow ? (
-              <TaskFlow id={id} status={t.status} progress={t.progress} note={t.status_note ?? ""} doer={isDoer(t, actor)} approver={canEdit} doers={assigneesOf(t).map(name).join(", ")} giver={t.created_by ? name(t.created_by) : "người giao"} />
+              <TaskFlow id={id} status={t.status} progress={t.progress} note={t.status_note ?? ""} doer={isDoer(t, actor)} approver={canEdit} doers={assigneesOf(t).map(name).join(", ")} reassigned={!!t.reassigned_to} giver={t.created_by ? name(t.created_by) : "người giao"} score={scores && canScore(t, me, lk.people) ? { score: scores[id]?.score ?? null, note: scores[id]?.note ?? "", by: scores[id]?.by ? name(scores[id].by) : "" } : undefined} />
             ) : (
               <TaskQuick id={id} status={t.status} progress={t.progress} canEdit={canEdit} />
             )}
@@ -102,7 +109,7 @@ export default async function TaskPage({
                   Đã làm <b className={est != null && logged > est ? "overh" : ""}>{fmtHours(logged)} giờ</b>
                   {est != null ? <> / dự kiến {fmtHours(est)} giờ{logged > est ? ` (vượt ${fmtHours(logged - est)} giờ)` : ""}</> : <span className="meta"> · chưa đặt giờ dự kiến</span>}
                 </div>
-                {t.status !== "done" && t.status !== "adjust" && <TimerButton taskId={id} running={running} />}
+                {!isClosed(t) && t.status !== "adjust" && <TimerButton taskId={id} running={running} />}
               </div>
               {est != null && est > 0 && (
                 <div className="hbar" style={{ marginBottom: 10 }}><i className={logged > est ? "overh" : ""} style={{ width: `${Math.min(100, (logged / est) * 100)}%` }} /></div>

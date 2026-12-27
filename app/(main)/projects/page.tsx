@@ -15,7 +15,7 @@ import { getGroups } from "@/lib/groups";
 import { openMaterialCounts } from "@/lib/materials-data";
 import { getPins } from "@/lib/pins";
 import { loadTasks } from "@/lib/tasks";
-import { assigneesOf, selfMadeIds, STATUSES, type Task } from "@/lib/types";
+import { assigneesOf, isClosed, selfMadeIds, STATUSES, type Task } from "@/lib/types";
 
 function Track({ L }: { L: Task[] }) {
   const n = L.length || 1;
@@ -59,10 +59,11 @@ export default async function Projects() {
         managers={lk.people.filter((x) => projects.some((p) => p.manager_id === x.id)).map((x) => ({ id: x.id, name: x.full_name }))}
         items={projects.map((p) => {
         const L = tasks.filter((t) => t.project_id === p.id);
-        const open = L.filter((t) => t.status !== "done");
+        const open = L.filter((t) => !isClosed(t));
         // Hiện đủ mọi việc của dự án: việc đã ghim trên cùng, rồi việc đang mở, việc đã xong xếp cuối.
-        const all = [...open, ...L.filter((t) => t.status === "done")];
-        const avg = L.length ? Math.round(L.reduce((a, t) => a + (t.status === "done" ? 100 : t.progress), 0) / L.length) : 0;
+        const all = [...open, ...L.filter(isClosed)];
+        const live = L.filter((t) => !t.reassigned_to); // việc đã giao lại cho người khác thì tính theo việc mới
+        const avg = live.length ? Math.round(live.reduce((a, t) => a + (t.status === "done" ? 100 : t.progress), 0) / live.length) : 0;
         const late = L.filter(isLate).length;
         const steps = p.workflow_id ? lk.stages.filter((s) => s.workflow_id === p.workflow_id) : [];
         const canManage = editTasks || p.manager_id === me.id; // được tạo, sửa, xóa nhóm việc
@@ -90,7 +91,7 @@ export default async function Projects() {
                   <PanelToggle />
                   <div className="big">{pct}%</div>
                 </div>
-                <div className="meta detail">{L.length} việc · {open.length} đang mở · {L.length - open.length} xong{late ? <span className="late"> · {late} trễ</span> : null}</div>
+                <div className="meta detail">{L.length} việc · {open.length} đang mở · {L.filter((t) => t.status === "done").length} xong{L.some((t) => t.status === "failed") ? ` · ${L.filter((t) => t.status === "failed").length} không hoàn thành` : ""}{late ? <span className="late"> · {late} trễ</span> : null}</div>
               </div>
             </div>
             {steps.length > 0 ? (
@@ -129,6 +130,7 @@ export default async function Projects() {
                     group_id: t.group_id ?? null,
                     name: t.title,
                     done,
+                    moved: !!t.reassigned_to,
                     pct: tpct,
                     canMove: editTasks || assigneesOf(t).includes(me.id) || t.created_by === me.id,
                     title: (
@@ -141,7 +143,7 @@ export default async function Projects() {
                     cells: (
                       <>
                         <td data-l="Phụ trách">{assigneesOf(t).map(name).filter(Boolean).join(", ") || "—"}</td>
-                        <td data-l="Hạn" className={!done && isLate(t) ? "late" : ""}>{fmtDate(t.due_date) || "—"}</td>
+                        <td data-l="Hạn" className={isLate(t) ? "late" : ""}>{fmtDate(t.due_date) || "—"}</td>
                         <td data-l="Trạng thái">{STATUSES.find((s) => s.key === t.status)?.label}</td>
                         <td data-l="Hoàn thành">
                           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

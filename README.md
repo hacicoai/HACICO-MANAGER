@@ -6,7 +6,7 @@ Dùng được trên máy tính và điện thoại (cài lên màn hình chính
 ## Tính năng
 
 - **Bảng công việc** theo các bước Chờ nhận, Đã nhận, Đang làm, Chờ duyệt, Hoàn thành. Kéo thả trên máy tính, bấm nút trên điện thoại.
-- **Quy trình giao việc**: Giao việc → Nhận việc → Đang làm → Chờ duyệt → Hoàn thành. Người nhận thấy phiếu chưa hợp lý thì sửa thẳng trên phiếu (trạng thái Điều chỉnh), người giao bấm Đồng ý thì sang Đang làm. Hoàn thành chỉ bấm được từ Chờ duyệt; chưa đạt thì trả về Đang làm kèm lý do.
+- **Quy trình giao việc**: Giao việc → Nhận việc → Đang làm → Chờ duyệt → Hoàn thành. Người nhận thấy phiếu chưa hợp lý thì sửa thẳng trên phiếu (trạng thái Điều chỉnh), người giao bấm Đồng ý thì sang Đang làm. Hoàn thành chỉ bấm được từ Chờ duyệt; chưa đạt thì trả về Đang làm, đều kèm lý do. Người giao bấm Không hoàn thành được khi việc Đang làm hoặc Chờ duyệt, rồi giao cho người khác thành một việc mới. Quản trị và trưởng phòng (với việc của phòng mình, trừ việc mình làm) chấm điểm thang 10 kèm ghi chú, xem tổng điểm theo tháng, năm ở Nhân sự → Điểm nhân viên; nhân viên không thấy.
 - **Giao việc**: dự án, phòng ban, một hoặc nhiều người phụ trách, hạn, ưu tiên, % tiến độ, việc lặp lại hằng tháng (bảo trì định kỳ).
 - **Tự tạo việc**: nhân viên tự thêm việc cho mình và làm ngay, việc mang ký hiệu **✎ Tự tạo** để quản trị phân biệt với việc được giao.
 - **Trao đổi** trong từng việc, **ảnh hiện trường và tài liệu** đính kèm.

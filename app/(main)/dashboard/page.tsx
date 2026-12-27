@@ -3,7 +3,7 @@ import SelfTag from "@/components/SelfTag";
 import { getLookups } from "@/lib/data";
 import { fmtDate, isLate, todayVN } from "@/lib/format";
 import { loadTasks } from "@/lib/tasks";
-import { assigneesOf, selfMadeIds, STATUSES, type Task } from "@/lib/types";
+import { assigneesOf, isClosed, selfMadeIds, STATUSES, type Task } from "@/lib/types";
 
 function Track({ L }: { L: Task[] }) {
   const n = L.length || 1;
@@ -18,7 +18,7 @@ function Track({ L }: { L: Task[] }) {
 
 export default async function Dashboard() {
   const [lk, tasks] = await Promise.all([getLookups(), loadTasks({})]);
-  const open = tasks.filter((t) => t.status !== "done");
+  const open = tasks.filter((t) => !isClosed(t));
   const late = open.filter(isLate).sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""));
   const selfMade = selfMadeIds(open, lk.people);
   const today = todayVN(), wk = todayVN(7);

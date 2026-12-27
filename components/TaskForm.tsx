@@ -17,6 +17,7 @@ export default function TaskForm({
   selfId,
   flow,
   adjusting,
+  fromTask,
   onDone,
 }: {
   action: (f: FormData) => Promise<{ error?: string }>;
@@ -33,6 +34,8 @@ export default function TaskForm({
   flow?: boolean;
   /** Người nhận đang điều chỉnh phiếu: không đổi được người phụ trách, có thêm ô lý do */
   adjusting?: boolean;
+  /** Giao lại việc không hoàn thành này cho người khác */
+  fromTask?: string;
   /** Gọi khi lưu xong mà không chuyển trang */
   onDone?: (f: FormData) => void;
 }) {
@@ -71,6 +74,7 @@ export default function TaskForm({
   };
   return (
     <form className="f panel" onSubmit={submit}>
+      {fromTask && <input type="hidden" name="from_task" value={fromTask} />}
       <label>
         Tên công việc *
         <input name="title" defaultValue={t.title ?? ""} required autoFocus={!task} />
@@ -147,7 +151,7 @@ export default function TaskForm({
           <label>
             Trạng thái
             <select name="status" defaultValue={t.status ?? "todo"}>
-              {STATUSES.filter((s) => s.key !== "accepted" && s.key !== "adjust").map((s) => (
+              {STATUSES.filter((s) => ["todo", "doing", "review", "done"].includes(s.key)).map((s) => (
                 <option key={s.key} value={s.key}>{s.label}</option>
               ))}
             </select>

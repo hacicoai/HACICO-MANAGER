@@ -9,8 +9,8 @@ import { createClient } from "@/lib/supabase/server";
 import { fmtDate, todayVN } from "@/lib/format";
 import { cleanPerms, DEFAULT_PERMS, permsOf, type Perm, type PermGroup } from "@/lib/perms";
 import { loadPermGroups } from "@/lib/perms-data";
-import { assigneesOf, PRIORITIES, STATUSES, type Role, type Status, type Task } from "@/lib/types";
-import { canAdjust, firstStatus, flowError, hasFlow, isApprover, needsReason, type Actor } from "@/lib/flow";
+import { assigneesOf, isClosed, PRIORITIES, STATUSES, type Role, type Status, type Task } from "@/lib/types";
+import { canAdjust, canScore, firstStatus, flowError, hasFlow, isApprover, needsReason, type Actor } from "@/lib/flow";
 import type { TaskGroup } from "@/lib/groups";
 import { hasTarget, recipients, type NoticeData, type NoticeGroup, type NoticeRow, type Targets } from "@/lib/notices";
 import { loadNotices } from "@/lib/notices-data";
@@ -95,14 +95,28 @@ async function saveTask(fields: TaskFields, run: (x: Partial<TaskFields>) => Pro
 }
 
 async function insertTask(f: FormData): Promise<{ id: string } | { error: string }> {
-  const { supabase, me } = await getMe();
+  const { supabase, me, can } = await getMe();
   const fields: TaskFields = taskFields(f);
   if (f.has("flow")) fields.status = firstStatus(fields.assignee_ids, me.id);
   if (!fields.title) return { error: "Chưa nhập tên công việc." };
+  // Giao lại một việc không hoàn thành cho người khác: tạo việc mới, việc cũ giữ nguyên kết quả của người cũ
+  let from: Task | null = null;
+  if (str(f, "from_task")) {
+    ({ data: from } = await supabase.from("tasks").select("*").eq("id", str(f, "from_task")).maybeSingle<Task>());
+    if (!from || from.status !== "failed" || !isApprover(from, actorOf(me, can))) return { error: "Bạn không giao lại được việc này." };
+    if (from.reassigned_to) return { error: "Việc này đã được giao cho người khác rồi." };
+    if (!fields.assignee_ids.length) return { error: "Chưa chọn người nhận việc." };
+  }
   const { data, error } = await saveTask(fields, (x) =>
     supabase.from("tasks").insert({ ...x, created_by: me.id }).select().single<Task>()
   );
   if (error || !data) return { error: error?.message ?? "Chưa lưu được, thử lại." };
+  if (from) {
+    await supabase.from("tasks").update({ reassigned_to: data.id }).eq("id", from.id);
+    // Người mới có sẵn ảnh, tài liệu của việc cũ (cùng một tệp trong kho, chỉ thêm liên kết)
+    const { data: files } = await supabase.from("task_files").select("path, name, uploaded_by").eq("task_id", from.id);
+    if (files?.length) await createAdminClient().from("task_files").insert(files.map((x) => ({ ...x, task_id: data.id })));
+  }
   await notify(assigneesOf(data), { title: `${me.full_name} giao việc cho bạn`, body: data.title, taskId: data.id }, me.id);
   revalidatePath("/", "layout");
   return { id: data.id };
@@ -130,8 +144,9 @@ function stepTitle(before: Task, after: Task, name: string): string {
     case "doing":
       if (before.status === "review") return `${name} trả lại việc, cần làm tiếp`;
       if (before.status === "adjust") return `${name} đồng ý điều chỉnh, bắt đầu làm việc`;
-      if (before.status === "done") return `${name} mở lại việc`;
+      if (before.status === "done" || before.status === "failed") return `${name} mở lại việc`;
       return `${name} bắt đầu làm việc`;
+    case "failed": return `${name} đánh giá việc không hoàn thành`;
     case "done": if (before.status === "review") return `${name} đã duyệt hoàn thành`; break;
   }
   return `${name} chuyển sang "${statusLabel(after.status)}"`;
@@ -154,7 +169,8 @@ async function afterChange(before: Task, after: Task, actor: { id: string; full_
       },
       actor.id
     );
-    if (after.status === "done" && after.repeat_monthly) {
+    // Tháng này không hoàn thành thì việc tháng sau vẫn tự tạo
+    if (isClosed(after) && !isClosed(before) && after.repeat_monthly) {
       const admin = createAdminClient();
       await admin.from("tasks").insert({
         title: after.title,
@@ -237,7 +253,7 @@ export async function updateTask(id: string, f: FormData): Promise<{ error?: str
     delete fields.status; // trang mở sẵn từ trước khi có quy trình vẫn gửi ô trạng thái
     // Không đồng ý với phần người nhận điều chỉnh nên sửa lại, hoặc đổi hẳn sang người khác: việc quay về bước Giao việc
     const had = assigneesOf(before);
-    const swapped = before.status !== "done" && fields.assignee_ids.length > 0 && !fields.assignee_ids.some((x) => had.includes(x));
+    const swapped = !isClosed(before) && fields.assignee_ids.length > 0 && !fields.assignee_ids.some((x) => had.includes(x));
     if (before.status === "adjust" || swapped) {
       fields.status = firstStatus(fields.assignee_ids, before.created_by);
       fields.status_note = "";
@@ -276,10 +292,28 @@ export async function setTaskStatus(id: string, status: Status, why = ""): Promi
   if (error) return { ok: false, error: "Bạn không có quyền sửa công việc này." };
   if (!after) return { ok: false, error: "Việc này vừa có người chuyển bước. Tải lại trang để xem mới nhất." };
   if (reason) {
-    const label = before.status === "done" ? "Mở lại việc" : "Trả lại việc";
+    const label = status === "failed" ? "Không hoàn thành" : isClosed(before) ? "Mở lại việc" : "Trả lại việc";
     await supabase.from("task_comments").insert({ task_id: id, author_id: me.id, body: `${label}: ${reason}` });
   }
+  // Việc đã đóng thì dừng đồng hồ đang bấm giờ cho việc đó
+  if (isClosed(after)) await createAdminClient().from("time_entries").update({ ended_at: new Date().toISOString() }).eq("task_id", id).is("ended_at", null);
   await afterChange(before, after, me, reason);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Chấm điểm (thang 10) và ghi chú cho một việc. Bỏ trống cả hai = xóa. Nhân viên không thấy, không có thông báo. */
+export async function setTaskScore(taskId: string, score: number | null, note: string): Promise<{ ok: boolean; error?: string }> {
+  const { supabase, me } = await getMe();
+  if (score !== null && !(score >= 0 && score <= 10)) return { ok: false, error: "Điểm phải từ 0 đến 10." };
+  const [{ data: t }, { people }] = await Promise.all([supabase.from("tasks").select("*").eq("id", taskId).maybeSingle<Task>(), getLookups()]);
+  if (!t || !canScore(t, me, people)) return { ok: false, error: "Chỉ quản trị và trưởng phòng của phòng này mới chấm điểm được." };
+  const text = note.trim().slice(0, 2000);
+  const { error } =
+    score === null && !text
+      ? await supabase.from("task_scores").delete().eq("task_id", taskId)
+      : await supabase.from("task_scores").upsert({ task_id: taskId, score: score === null ? null : Math.round(score * 10) / 10, note: text, scored_by: me.id, updated_at: new Date().toISOString() });
+  if (error) return { ok: false, error: error.code === "PGRST205" ? "Chưa chấm điểm được: cần chạy lại SQL 016 trong Supabase." : error.message };
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -715,7 +749,7 @@ export async function startTimer(taskId: string): Promise<{ ok: boolean; error?:
   // chỉ bấm giờ được cho việc mình xem được
   const { data: t } = await supabase.from("tasks").select("*").eq("id", taskId).maybeSingle<Task>();
   if (!t) return { ok: false, error: "Không tìm thấy công việc." };
-  if (t.status === "done") return { ok: false, error: "Việc này đã hoàn thành, không bấm giờ được nữa." };
+  if (isClosed(t)) return { ok: false, error: "Việc này đã đóng, không bấm giờ được nữa." };
   if (t.status === "adjust") return { ok: false, error: "Việc đang chờ người giao điều chỉnh, chưa bấm giờ được." };
   const admin = createAdminClient();
   const now = new Date().toISOString();

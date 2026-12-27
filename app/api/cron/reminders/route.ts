@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   const { data: tasks } = await admin
     .from("tasks")
     .select("*")
-    .neq("status", "done")
+    .not("status", "in", "(done,failed)")
     .not("due_date", "is", null)
     .lte("due_date", tomorrow);
   let sent = 0;

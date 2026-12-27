@@ -18,7 +18,7 @@ const COLS: { key: Key; label: string }[] = [
 ];
 const pctOf = (t: Task) => (t.status === "done" ? 100 : t.progress ?? 0);
 
-export default function TaskTable({ tasks, people, projects, selfMade, canPin }: { tasks: Task[]; people: Record<string, string>; projects: Record<string, string>; selfMade: string[]; canPin?: boolean }) {
+export default function TaskTable({ tasks, people, projects, selfMade, canPin, scores }: { tasks: Task[]; people: Record<string, string>; projects: Record<string, string>; selfMade: string[]; canPin?: boolean; scores?: Record<string, { score: number | null; note: string }> | null }) {
   const namesOf = (t: Task) => assigneesOf(t).map((id) => people[id]).filter(Boolean).join(", ");
   const [sort, setSort] = useState<{ key: Key; dir: 1 | -1 } | null>(null);
   const rows = useMemo(() => {
@@ -80,6 +80,7 @@ export default function TaskTable({ tasks, people, projects, selfMade, canPin }:
                 </th>
               );
             })}
+            {scores && <th title="Chỉ Quản trị và trưởng phòng thấy cột này">Điểm</th>}
           </tr>
         </thead>
         <tbody>
@@ -114,6 +115,7 @@ export default function TaskTable({ tasks, people, projects, selfMade, canPin }:
                     <b>{pct}%</b>
                   </div>
                 </td>
+                {scores && <td data-l="Điểm">{scores[t.id]?.score != null ? <b>{scores[t.id].score?.toLocaleString("vi-VN")}/10</b> : "—"}{scores[t.id]?.note && <div className="meta" style={{ whiteSpace: "pre-wrap" }}>{scores[t.id].note}</div>}</td>}
               </tr>
             );
           })}

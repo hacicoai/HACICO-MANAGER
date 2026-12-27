@@ -31,9 +31,9 @@ export default function Board({
       if (!r.ok) window.alert(r.error);
     });
   };
-  // Cột Điều chỉnh chỉ hiện khi có việc cần điều chỉnh; cột Đã nhận chỉ có khi đã chạy SQL 016
+  // Cột Điều chỉnh, Không hoàn thành chỉ hiện khi có việc như vậy; cột Đã nhận chỉ có khi đã chạy SQL 016
   const cols = STATUSES.filter((s) =>
-    s.key === "adjust" ? list.some((t) => t.status === "adjust") : s.key !== "accepted" || list.some(hasFlow)
+    s.key === "adjust" || s.key === "failed" ? list.some((t) => t.status === s.key) : s.key !== "accepted" || list.some(hasFlow)
   );
   return (
     <div className="board" style={{ "--n": cols.length } as React.CSSProperties}>
