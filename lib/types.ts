@@ -1,5 +1,5 @@
 export type Role = "admin" | "manager" | "staff";
-export type Status = "todo" | "doing" | "review" | "done";
+export type Status = "todo" | "accepted" | "adjust" | "doing" | "review" | "done" | "failed";
 export type Priority = "high" | "normal" | "low";
 
 export type Department = { id: string; name: string; position: number };
@@ -45,10 +45,15 @@ export type Task = {
   repeat_monthly: boolean;
   estimate_hours?: number | null;
   group_id?: string | null; // nhóm việc trong dự án (SQL 010)
+  status_note?: string; // lý do điều chỉnh / trả lại gần nhất; chưa có khi chưa chạy SQL 016
+  reassigned_to?: string | null; // việc không hoàn thành đã giao lại thành việc này (SQL 016)
   completed_at: string | null;
   created_at: string;
   updated_at: string;
 };
+
+/** Việc đã đóng: hoàn thành hoặc không hoàn thành */
+export const isClosed = (t: { status: string }) => t.status === "done" || t.status === "failed";
 
 /** Mọi người phụ trách của một việc (vẫn đúng khi chưa chạy SQL 009) */
 export function assigneesOf(t: { assignee_id: string | null; assignee_ids?: string[] | null }): string[] {
@@ -62,10 +67,13 @@ export function selfMadeIds(tasks: Pick<Task, "id" | "created_by" | "assignee_id
 }
 
 export const STATUSES: { key: Status; label: string; color: string }[] = [
-  { key: "todo", label: "Cần làm", color: "#9fb3ad" },
+  { key: "todo", label: "Chờ nhận", color: "#9fb3ad" },
+  { key: "adjust", label: "Điều chỉnh", color: "#d9622b" },
+  { key: "accepted", label: "Đã nhận", color: "#5fb8c9" },
   { key: "doing", label: "Đang làm", color: "#2f7de1" },
   { key: "review", label: "Chờ duyệt", color: "#e0a100" },
   { key: "done", label: "Hoàn thành", color: "#00875a" },
+  { key: "failed", label: "Không hoàn thành", color: "#b3261e" },
 ];
 export const PRIORITIES: { key: Priority; label: string }[] = [
   { key: "high", label: "Cao" },

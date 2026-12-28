@@ -5,7 +5,8 @@ import type { Task } from "@/lib/types";
 
 export type TaskFilter = { q?: string; user?: string; dept?: string; project?: string; status?: string };
 
-const STATUS_KEYS = ["todo", "doing", "review", "done"];
+const CLOSED = "(done,failed)";
+const STATUS_KEYS = ["todo", "adjust", "accepted", "doing", "review", "done", "failed"];
 
 /** Việc chưa xong + việc đã xong trong 30 ngày gần đây */
 export async function loadTasks(f: TaskFilter, opts: { allDone?: boolean } = {}) {
@@ -18,11 +19,11 @@ export async function loadTasks(f: TaskFilter, opts: { allDone?: boolean } = {})
     if (f.project) q = q.eq("project_id", f.project);
     if (f.q) q = q.ilike("title", `%${f.q.replace(/[%_,()]/g, " ")}%`);
     // Lọc trạng thái: open = chưa hoàn thành, overdue = quá hạn, còn lại là đúng trạng thái
-    if (f.status === "open") q = q.neq("status", "done");
-    else if (f.status === "overdue") q = q.neq("status", "done").lt("due_date", todayVN());
+    if (f.status === "open") q = q.not("status", "in", CLOSED);
+    else if (f.status === "overdue") q = q.not("status", "in", CLOSED).lt("due_date", todayVN());
     else if (f.status && STATUS_KEYS.includes(f.status)) q = q.eq("status", f.status);
-    // Khi lọc riêng "Hoàn thành" thì hiện mọi việc đã xong, không chỉ 30 ngày
-    if (!opts.allDone && f.status !== "done") q = q.or(`status.neq.done,completed_at.gte.${todayVN(-30)}`);
+    // Khi lọc riêng "Hoàn thành" / "Không hoàn thành" thì hiện mọi việc đã xong, không chỉ 30 ngày
+    if (!opts.allDone && f.status !== "done" && f.status !== "failed") q = q.or(`status.not.in.${CLOSED},completed_at.gte.${todayVN(-30)}`);
     return q;
   };
   let { data, error } = await run(true);
@@ -33,7 +34,7 @@ export async function loadTasks(f: TaskFilter, opts: { allDone?: boolean } = {})
 /** Việc đang mở được giao cho một người, kể cả khi giao chung với người khác */
 export async function loadOpenTasksOf(userId: string) {
   const supabase = await createClient();
-  const base = () => supabase.from("tasks").select("*").neq("status", "done").order("due_date", { ascending: true, nullsFirst: false }).limit(200);
+  const base = () => supabase.from("tasks").select("*").not("status", "in", CLOSED).order("due_date", { ascending: true, nullsFirst: false }).limit(200);
   const r = await base().contains("assignee_ids", [userId]);
   const { data } = r.error ? await base().eq("assignee_id", userId) : r;
   return (data ?? []) as Task[];

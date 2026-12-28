@@ -2,6 +2,7 @@
 import { useOptimistic, useTransition } from "react";
 import { setTaskStatus } from "@/app/actions";
 import TaskCard from "@/components/TaskCard";
+import { hasFlow } from "@/lib/flow";
 import { assigneesOf, STATUSES, type Status, type Task } from "@/lib/types";
 
 export default function Board({
@@ -30,9 +31,13 @@ export default function Board({
       if (!r.ok) window.alert(r.error);
     });
   };
+  // Cột Điều chỉnh, Không hoàn thành chỉ hiện khi có việc như vậy; cột Đã nhận chỉ có khi đã chạy SQL 016
+  const cols = STATUSES.filter((s) =>
+    s.key === "adjust" || s.key === "failed" ? list.some((t) => t.status === s.key) : s.key !== "accepted" || list.some(hasFlow)
+  );
   return (
-    <div className="board">
-      {STATUSES.map((s) => {
+    <div className="board" style={{ "--n": cols.length } as React.CSSProperties}>
+      {cols.map((s) => {
         const L = list
           .filter((t) => t.status === s.key)
           .sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999"));

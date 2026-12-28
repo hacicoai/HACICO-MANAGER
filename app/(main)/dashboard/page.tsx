@@ -3,7 +3,7 @@ import SelfTag from "@/components/SelfTag";
 import { getLookups } from "@/lib/data";
 import { fmtDate, isLate, todayVN } from "@/lib/format";
 import { loadTasks } from "@/lib/tasks";
-import { assigneesOf, selfMadeIds, STATUSES, type Task } from "@/lib/types";
+import { assigneesOf, isClosed, selfMadeIds, STATUSES, type Task } from "@/lib/types";
 
 function Track({ L }: { L: Task[] }) {
   const n = L.length || 1;
@@ -18,19 +18,19 @@ function Track({ L }: { L: Task[] }) {
 
 export default async function Dashboard() {
   const [lk, tasks] = await Promise.all([getLookups(), loadTasks({})]);
-  const open = tasks.filter((t) => t.status !== "done");
+  const open = tasks.filter((t) => !isClosed(t));
   const late = open.filter(isLate).sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""));
   const selfMade = selfMadeIds(open, lk.people);
   const today = todayVN(), wk = todayVN(7);
   const soon = open.filter((t) => t.due_date && t.due_date >= today && t.due_date <= wk);
-  const review = open.filter((t) => t.status === "review");
+  const review = open.filter((t) => t.status === "review" || t.status === "adjust");
   const done30 = tasks.filter((t) => t.status === "done");
   const names = (t: Task) => assigneesOf(t).map((id) => lk.people.find((p) => p.id === id)?.full_name).filter(Boolean).join(", ") || "Chưa giao";
   const k: [string, number, string, string?][] = [
     ["Đang mở", open.length, "/"],
     ["Trễ hạn", late.length, "#late", "red"],
     ["Đến hạn trong 7 ngày", soon.length, "/"],
-    ["Chờ duyệt", review.length, "#review"],
+    ["Chờ duyệt, điều chỉnh", review.length, "#review"],
     ["Xong trong 30 ngày", done30.length, "/"],
   ];
   const load = lk.people
@@ -87,17 +87,17 @@ export default async function Dashboard() {
           ) : <p className="empty">Không có việc trễ hạn.</p>}
         </section>
         <section className="panel" id="review">
-          <h2>Việc chờ duyệt</h2>
+          <h2>Việc chờ người giao xử lý</h2>
           {review.length ? (
             <table><tbody>
               {review.map((t) => (
                 <tr key={t.id}>
-                  <td><Link href={`/tasks/${t.id}`}>{t.title}</Link>{selfMade.includes(t.id) && <> <SelfTag /></>}<div className="meta">{names(t)}</div></td>
+                  <td><Link href={`/tasks/${t.id}`}>{t.title}</Link>{selfMade.includes(t.id) && <> <SelfTag /></>}<div className="meta">{names(t)} · {t.status === "adjust" ? "Điều chỉnh, chờ đồng ý" : "Chờ duyệt"}</div></td>
                   <td>{fmtDate(t.due_date)}</td>
                 </tr>
               ))}
             </tbody></table>
-          ) : <p className="empty">Không có việc chờ duyệt.</p>}
+          ) : <p className="empty">Không có việc nào.</p>}
         </section>
       </div>
     </>

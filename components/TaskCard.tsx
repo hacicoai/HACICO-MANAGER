@@ -1,7 +1,7 @@
 import Link from "next/link";
 import SelfTag from "@/components/SelfTag";
 import { fmtShort, initials, isLate } from "@/lib/format";
-import { PRIORITIES, type Task } from "@/lib/types";
+import { isClosed, PRIORITIES, type Task } from "@/lib/types";
 
 export default function TaskCard({
   t,
@@ -40,7 +40,7 @@ export default function TaskCard({
         <span style={{ flex: 1 }} />
         {t.due_date && <span className={late ? "late" : ""}>{late ? "Trễ · " : ""}{fmtShort(t.due_date)}</span>}
       </div>
-      {t.status !== "done" && t.progress > 0 && (
+      {!isClosed(t) && t.progress > 0 && (
         <div className="prog">
           <i style={{ width: `${t.progress}%` }} />
         </div>

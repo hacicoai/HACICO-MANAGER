@@ -31,7 +31,7 @@ export function fmtDateTime(iso: string): string {
   return `${p.day}/${p.month} ${p.hour}:${p.minute}`;
 }
 export function isLate(t: { status: string; due_date: string | null }): boolean {
-  return t.status !== "done" && !!t.due_date && t.due_date < todayVN();
+  return t.status !== "done" && t.status !== "failed" && !!t.due_date && t.due_date < todayVN();
 }
 export function initials(name: string): string {
   return name

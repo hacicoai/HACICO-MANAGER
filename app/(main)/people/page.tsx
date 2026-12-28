@@ -1,16 +1,19 @@
 import Link from "next/link";
-import { getLookups } from "@/lib/data";
+import { getLookups, getMe } from "@/lib/data";
 import { initials, isLate } from "@/lib/format";
 import { loadTasks } from "@/lib/tasks";
-import { assigneesOf, ROLES } from "@/lib/types";
+import { assigneesOf, isClosed, ROLES } from "@/lib/types";
 
 export default async function People() {
-  const [lk, tasks] = await Promise.all([getLookups(), loadTasks({})]);
-  const open = tasks.filter((t) => t.status !== "done");
+  const [{ me }, lk, tasks] = await Promise.all([getMe(), getLookups(), loadTasks({})]);
+  const open = tasks.filter((t) => !isClosed(t));
   const groups = [...lk.departments.map((d) => ({ id: d.id as string | null, name: d.name })), { id: null, name: "Chưa xếp phòng ban" }];
   return (
     <>
-      <div className="head"><h1>Nhân sự và phòng ban</h1></div>
+      <div className="head">
+        <h1>Nhân sự và phòng ban</h1>
+        {me.role !== "staff" && <div className="acts"><Link href="/people/scores" className="btn ghost sm">Điểm nhân viên</Link></div>}
+      </div>
       <div className="grid2">
         {groups.map((g) => {
           const us = lk.people.filter((u) => u.active && u.department_id === g.id);

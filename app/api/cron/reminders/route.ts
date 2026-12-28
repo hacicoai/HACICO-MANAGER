@@ -14,12 +14,18 @@ export async function GET(req: NextRequest) {
   const { data: tasks } = await admin
     .from("tasks")
     .select("*")
-    .neq("status", "done")
+    .not("status", "in", "(done,failed)")
     .not("due_date", "is", null)
     .lte("due_date", tomorrow);
   let sent = 0;
   for (const t of (tasks ?? []) as Task[]) {
     const who = assigneesOf(t);
+    // Đang chờ người giao duyệt hoặc điều chỉnh: nhắc người giao, không nhắc người làm
+    if ((t.status === "review" || t.status === "adjust") && t.created_by) {
+      await notify([t.created_by], { title: t.status === "review" ? "Việc đang chờ bạn duyệt" : "Phiếu đã điều chỉnh, chờ bạn đồng ý", body: t.title, taskId: t.id });
+      sent++;
+      continue;
+    }
     if (!who.length) continue;
     if (t.due_date === tomorrow) {
       await notify(who, { title: "Ngày mai đến hạn", body: t.title, taskId: t.id });

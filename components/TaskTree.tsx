@@ -11,6 +11,7 @@ export type TreeTask = {
   group_id: string | null;
   name: string;
   done: boolean;
+  moved?: boolean; // đã giao lại cho người khác: % tính theo việc mới
   pct: number;
   canMove: boolean; // người xem có quyền sửa việc này
   title: ReactNode; // nội dung ô "Công việc"
@@ -189,7 +190,8 @@ export default function TaskTree({ projectId, groups: groups0, tasks, canManage,
     const ids = subtree(groups, g.id);
     const L = tasks.filter((t) => ids.includes(groupOf(t) ?? ""));
     const done = L.filter((t) => t.done).length;
-    const pct = L.length ? Math.round(L.reduce((a, t) => a + t.pct, 0) / L.length) : 0;
+    const live = L.filter((t) => !t.moved);
+    const pct = live.length ? Math.round(live.reduce((a, t) => a + t.pct, 0) / live.length) : 0;
     const isClosed = closed.includes(g.id);
     const siblings = childrenOf(groups, g.parent_id);
     const i = siblings.findIndex((x) => x.id === g.id);
