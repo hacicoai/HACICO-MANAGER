@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BellSync } from "@/components/Bell";
+import ConfirmButton from "@/components/ConfirmButton";
 import { addComment, deleteTask, deleteTimeEntry } from "@/app/actions";
 import TimerButton from "@/components/TimerButton";
 import { PinButton, PinScope } from "@/components/Pin";
@@ -20,17 +22,15 @@ import { assigneesOf, isClosed, PRIORITIES, selfMadeIds, type Task } from "@/lib
 
 export default async function TaskPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ n?: string }>;
 }) {
   const { id } = await params;
-  const { n } = await searchParams;
   const [{ supabase, me, can }, lk] = await Promise.all([getMe(), getLookups()]);
-  if (n) await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("id", n).is("read_at", null);
   const { data: t } = await supabase.from("tasks").select("*").eq("id", id).single<Task>();
   if (!t) notFound();
+  // Mở việc bằng đường nào (chuông, bảng công việc, thông báo điện thoại) cũng tắt mọi thông báo của việc đó
+  await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("user_id", me.id).eq("task_id", id).is("read_at", null);
   // Người xem được việc thì xem được toàn bộ giờ đã bấm cho việc đó
   const [{ data: comments }, { data: files }, { data: ents }, running, timelog, pins, groups, scores, { data: prev }, { data: nextT }] = await Promise.all([
     supabase.from("task_comments").select("*").eq("task_id", id).order("created_at"),
@@ -68,12 +68,14 @@ export default async function TaskPage({
     ["Dự án", project ? <Link href={`/projects#${project.id}`}>{project.name}</Link> : "—"],
     ...(t.group_id && groups ? [["Nhóm việc", groupPath(groups, t.group_id)] as [string, React.ReactNode]] : []),
     ["Phòng ban", lk.departments.find((d) => d.id === t.department_id)?.name ?? "—"],
+    ["Ngày bắt đầu", fmtDate(t.start_date) || "—"],
     ["Hạn", <span key="d" className={isLate(t) ? "late" : ""}>{fmtDate(t.due_date) || "—"}{isLate(t) ? " (trễ hạn)" : ""}</span>],
     ["Ưu tiên", PRIORITIES.find((p) => p.key === t.priority)?.label],
     ["Lặp lại", t.repeat_monthly ? "Hằng tháng" : "Không"],
   ];
   return (
     <>
+      <BellSync id={id} />
       <div className="head">
         <h1>{t.title}</h1>
         <div className="acts">
@@ -81,7 +83,7 @@ export default async function TaskPage({
           {canEdit && <Link href={`/tasks/${id}/edit`} className="btn ghost sm">Sửa</Link>}
           {canDelete && (
             <form action={deleteTask.bind(null, id)}>
-              <button className="btn ghost sm" style={{ color: "var(--red)" }}>Xóa</button>
+              <ConfirmButton ask={`Xóa việc “${t.title}”? Trao đổi, tệp và giờ đã bấm của việc này cũng mất, không lấy lại được.`} className="btn ghost sm" style={{ color: "var(--red)" }}>Xóa</ConfirmButton>
             </form>
           )}
         </div>
@@ -127,7 +129,7 @@ export default async function TaskPage({
                         {can("time.edit") && (
                           <td data-l="">
                             <form action={deleteTimeEntry.bind(null, e.id)}>
-                              <button className="btn ghost sm" title="Xóa lần bấm giờ sai">Xóa</button>
+                              <ConfirmButton ask={`Xóa lần bấm giờ ${fmtDateTime(e.started_at)} của ${name(e.user_id)}?`} className="btn ghost sm" title="Xóa lần bấm giờ sai">Xóa</ConfirmButton>
                             </form>
                           </td>
                         )}

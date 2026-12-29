@@ -360,15 +360,6 @@ export async function addTaskFile(taskId: string, path: string, name: string) {
 }
 
 // ---------- Thông báo ----------
-export async function markAllRead() {
-  const { supabase, me } = await getMe();
-  await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("user_id", me.id).is("read_at", null);
-  revalidatePath("/", "layout");
-}
-export async function markRead(id: string) {
-  const { supabase } = await getMe();
-  await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("id", id);
-}
 export async function savePushSubscription(sub: { endpoint: string; keys: { p256dh: string; auth: string } }) {
   const { me } = await getMe();
   const admin = createAdminClient();

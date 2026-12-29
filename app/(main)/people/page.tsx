@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FItem, FRow, ListScope } from "@/components/ListTools";
 import { getLookups, getMe } from "@/lib/data";
 import { initials, isLate } from "@/lib/format";
 import { loadTasks } from "@/lib/tasks";
@@ -14,12 +15,18 @@ export default async function People() {
         <h1>Nhân sự và phòng ban</h1>
         {me.role !== "staff" && <div className="acts"><Link href="/people/scores" className="btn ghost sm">Điểm nhân viên</Link></div>}
       </div>
+      <ListScope
+        unit="nhân viên"
+        placeholder="Tìm tên, chức danh, số điện thoại…"
+        depts={lk.departments}
+        items={lk.people.filter((u) => u.active).map((u) => ({ id: u.id, q: `${u.full_name} ${u.job_title} ${u.phone}`, dept: u.department_id }))}
+      >
       <div className="grid2">
         {groups.map((g) => {
           const us = lk.people.filter((u) => u.active && u.department_id === g.id);
           if (!us.length && g.id === null) return null;
           return (
-            <section key={g.id ?? "none"} className="panel">
+            <FItem key={g.id ?? "none"} className="panel" ids={us.map((u) => u.id)}>
               <h2>{g.name}</h2>
               <table>
                 <thead><tr><th>Nhân viên</th><th>Đang giữ</th><th>Trễ</th></tr></thead>
@@ -28,31 +35,32 @@ export default async function People() {
                     const L = open.filter((t) => assigneesOf(t).includes(u.id));
                     const late = L.filter(isLate).length;
                     return (
-                      <tr key={u.id}>
+                      <FRow key={u.id} id={u.id}>
                         <td>
-                          <Link href={`/?user=${u.id}`} style={{ display: "flex", gap: 8, textDecoration: "none" }}>
+                          <div style={{ display: "flex", gap: 8 }}>
                             <span className="avatar">{initials(u.full_name)}</span>
                             <span>
-                              {u.full_name}
+                              <Link href={`/?user=${u.id}`} title="Xem việc của người này" style={{ textDecoration: "none" }}>{u.full_name}</Link>
                               <span className="meta">
                                 {u.job_title || ROLES.find((r) => r.key === u.role)?.label}
-                                {u.phone ? ` · ${u.phone}` : ""}
+                                {u.phone && <> · <a href={`tel:${u.phone.replace(/[^+\d]/g, "")}`} title="Bấm để gọi">{u.phone}</a></>}
                               </span>
                             </span>
-                          </Link>
+                          </div>
                         </td>
                         <td>{L.length}</td>
                         <td className={late ? "late" : ""}>{late || ""}</td>
-                      </tr>
+                      </FRow>
                     );
                   })}
                   {!us.length && <tr><td colSpan={3} className="empty">Chưa có nhân viên</td></tr>}
                 </tbody>
               </table>
-            </section>
+            </FItem>
           );
         })}
       </div>
+      </ListScope>
     </>
   );
 }

@@ -22,16 +22,19 @@ export default async function Dashboard() {
   const late = open.filter(isLate).sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""));
   const selfMade = selfMadeIds(open, lk.people);
   const today = todayVN(), wk = todayVN(7);
-  const soon = open.filter((t) => t.due_date && t.due_date >= today && t.due_date <= wk);
+  const soon = open.filter((t) => t.due_date && t.due_date >= today && t.due_date <= wk); // loadTasks đã xếp theo hạn
   const review = open.filter((t) => t.status === "review" || t.status === "adjust");
   const done30 = tasks.filter((t) => t.status === "done");
   const names = (t: Task) => assigneesOf(t).map((id) => lk.people.find((p) => p.id === id)?.full_name).filter(Boolean).join(", ") || "Chưa giao";
+  const giver = (t: Task) => lk.people.find((p) => p.id === t.created_by)?.full_name;
+  const info = (t: Task) => [names(t), lk.projects.find((p) => p.id === t.project_id)?.name].filter(Boolean).join(" · ");
+  const lateDays = (t: Task) => Math.round((Date.parse(today) - Date.parse(t.due_date!)) / 86400000);
   const k: [string, number, string, string?][] = [
-    ["Đang mở", open.length, "/"],
+    ["Đang mở", open.length, "/?status=open"],
     ["Trễ hạn", late.length, "#late", "red"],
-    ["Đến hạn trong 7 ngày", soon.length, "/"],
+    ["Đến hạn trong 7 ngày", soon.length, "#soon"],
     ["Chờ duyệt, điều chỉnh", review.length, "#review"],
-    ["Xong trong 30 ngày", done30.length, "/"],
+    ["Xong trong 30 ngày", done30.length, "/?status=done"],
   ];
   const load = lk.people
     .filter((p) => p.active)
@@ -79,12 +82,25 @@ export default async function Dashboard() {
             <table><tbody>
               {late.map((t) => (
                 <tr key={t.id}>
-                  <td><Link href={`/tasks/${t.id}`}>{t.title}</Link>{selfMade.includes(t.id) && <> <SelfTag /></>}<div className="meta">{names(t)}</div></td>
-                  <td className="late">{fmtDate(t.due_date)}</td>
+                  <td><Link href={`/tasks/${t.id}`}>{t.title}</Link>{selfMade.includes(t.id) && <> <SelfTag /></>}<div className="meta">{info(t)}</div></td>
+                  <td className="late" style={{ whiteSpace: "nowrap" }}>{fmtDate(t.due_date)}<div className="meta late">trễ {lateDays(t)} ngày</div></td>
                 </tr>
               ))}
             </tbody></table>
           ) : <p className="empty">Không có việc trễ hạn.</p>}
+        </section>
+        <section className="panel" id="soon">
+          <h2>Việc đến hạn trong 7 ngày</h2>
+          {soon.length ? (
+            <table><tbody>
+              {soon.map((t) => (
+                <tr key={t.id}>
+                  <td><Link href={`/tasks/${t.id}`}>{t.title}</Link>{selfMade.includes(t.id) && <> <SelfTag /></>}<div className="meta">{info(t)}</div></td>
+                  <td>{t.due_date === today ? <b>Hôm nay</b> : fmtDate(t.due_date)}</td>
+                </tr>
+              ))}
+            </tbody></table>
+          ) : <p className="empty">Không có việc nào sắp đến hạn.</p>}
         </section>
         <section className="panel" id="review">
           <h2>Việc chờ người giao xử lý</h2>
@@ -92,7 +108,7 @@ export default async function Dashboard() {
             <table><tbody>
               {review.map((t) => (
                 <tr key={t.id}>
-                  <td><Link href={`/tasks/${t.id}`}>{t.title}</Link>{selfMade.includes(t.id) && <> <SelfTag /></>}<div className="meta">{names(t)} · {t.status === "adjust" ? "Điều chỉnh, chờ đồng ý" : "Chờ duyệt"}</div></td>
+                  <td><Link href={`/tasks/${t.id}`}>{t.title}</Link>{selfMade.includes(t.id) && <> <SelfTag /></>}<div className="meta">{info(t)}</div><div className="meta">{t.status === "adjust" ? "Điều chỉnh, chờ" : "Chờ duyệt, chờ"} <b>{giver(t) ?? "người giao"}</b></div></td>
                   <td>{fmtDate(t.due_date)}</td>
                 </tr>
               ))}

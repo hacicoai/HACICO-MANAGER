@@ -6,6 +6,7 @@ import { isClosed, PRIORITIES, type Task } from "@/lib/types";
 export default function TaskCard({
   t,
   assignees,
+  giver,
   project,
   selfMade,
   draggable,
@@ -13,6 +14,7 @@ export default function TaskCard({
 }: {
   t: Task;
   assignees: string[];
+  giver?: string; // người giao; để trống nếu người giao tự làm
   project?: string;
   selfMade?: boolean;
   draggable?: boolean;
@@ -40,6 +42,7 @@ export default function TaskCard({
         <span style={{ flex: 1 }} />
         {t.due_date && <span className={late ? "late" : ""}>{late ? "Trễ · " : ""}{fmtShort(t.due_date)}</span>}
       </div>
+      {giver && <div className="meta" style={{ marginTop: 4 }}>Người giao: {giver}</div>}
       {!isClosed(t) && t.progress > 0 && (
         <div className="prog">
           <i style={{ width: `${t.progress}%` }} />

@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { deleteNotice, markNoticeRead } from "@/app/actions";
+import { BELL_EVENT } from "@/components/Bell";
 import NoticeForm from "@/components/NoticeForm";
 import NoticeGroups from "@/components/NoticeGroups";
 import { UNREAD_EVENT } from "@/components/NavLinks";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, plain } from "@/lib/format";
 import { NOTICE_LIMIT, type NoticeData, type NoticeKind, type NoticeView } from "@/lib/notices";
 import type { Department, Profile, Role } from "@/lib/types";
 
@@ -33,6 +34,7 @@ export default function NoticeBoard({
 }) {
   const [data, setData] = useState(initial);
   const [tab, setTab] = useState<NoticeKind | "">("");
+  const [q, setQ] = useState("");
   const [open, setOpen] = useState<string[]>([]);
   const [box, setBox] = useState<"groups" | { edit: NoticeView | null } | null>(null);
   const [err, setErr] = useState("");
@@ -52,6 +54,7 @@ export default function NoticeBoard({
     set(false);
     const r = await markNoticeRead(id).catch(() => ({ ok: false }));
     if (!r.ok) set(true);
+    else window.dispatchEvent(new Event(BELL_EVENT));
   };
   const toggle = (n: NoticeView) => {
     setOpen((L) => (L.includes(n.id) ? L.filter((x) => x !== n.id) : [...L, n.id]));
@@ -65,6 +68,7 @@ export default function NoticeBoard({
     if (!n) return;
     opened.current = openId;
     setTab("");
+    setQ("");
     setOpen((L) => [...L, openId]);
     if (n.unread) markRead(openId);
     requestAnimationFrame(() => document.getElementById("tb-" + openId)?.scrollIntoView({ block: "center" }));
@@ -77,7 +81,8 @@ export default function NoticeBoard({
     if (r.error) setErr(r.error);
     else if (r.data) setData(r.data);
   };
-  const list = data.notices.filter((n) => !tab || n.kinds.includes(tab));
+  const words = plain(q).split(/\s+/);
+  const list = data.notices.filter((n) => (!tab || n.kinds.includes(tab)) && words.every((w) => plain(`${n.title} ${n.body} ${n.author}`).includes(w)));
   return (
     <>
       <div className="head">
@@ -91,6 +96,11 @@ export default function NoticeBoard({
       </div>
       {msg && <p className="msg" role="status">✓ {msg}</p>}
       {err && <p className="msg err" role="alert">{err}</p>}
+      {data.notices.length > 3 && (
+        <div className="filters" role="search">
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tiêu đề, nội dung, người đăng…" aria-label="Tìm thông báo" />
+        </div>
+      )}
       <div className="tabs">
         {TABS.map((t) => {
           const n = data.notices.filter((x) => x.unread && (!t.key || x.kinds.includes(t.key))).length;
@@ -128,7 +138,7 @@ export default function NoticeBoard({
           </article>
         );
       })}
-      {!list.length && <p className="empty">{tab ? "Chưa có thông báo loại này." : "Chưa có thông báo nào."}</p>}
+      {!list.length && <p className="empty">{q.trim() ? "Không có thông báo nào khớp." : tab ? "Chưa có thông báo loại này." : "Chưa có thông báo nào."}</p>}
       {data.full && <p className="meta">Chỉ hiện {NOTICE_LIMIT} thông báo gần nhất.</p>}
       {box && box !== "groups" && (
         <NoticeForm

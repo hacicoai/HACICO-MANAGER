@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { saveDepartment, saveProjectKind, saveStage, saveWorkflow } from "@/app/actions";
 import AdminTabs from "./AdminTabs";
+import ConfirmButton from "@/components/ConfirmButton";
+import { DataTable, ListScope } from "@/components/ListTools";
 import NewEmployeeForm from "@/components/NewEmployeeForm";
 import { getLookups, getMe } from "@/lib/data";
 import { loadPermGroups } from "@/lib/perms-data";
@@ -19,7 +21,7 @@ function ListEditor({ title, items, action, hint, workflowId, addLabel = "Thêm 
           <input className="inp" name="position" defaultValue={it.position} style={{ width: 64 }} aria-label="Thứ tự" />
           <input className="inp" name="name" defaultValue={it.name} style={{ flex: 1, width: "auto" }} aria-label="Tên" />
           <button className="btn ghost sm">Lưu</button>
-          <button className="btn ghost sm" name="delete" value="1" style={{ color: "var(--red)" }}>Xóa</button>
+          <ConfirmButton ask={`Xóa “${it.name}”?`} className="btn ghost sm" name="delete" value="1" style={{ color: "var(--red)" }}>Xóa</ConfirmButton>
         </form>
       ))}
       {items.length === 0 && <p className="meta">Chưa có mục nào.</p>}
@@ -50,20 +52,30 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       {people && <>
       <section className="panel">
         <h2>Nhân viên ({lk.people.filter((p) => p.active).length})</h2>
-        <table className="stack">
-          <thead><tr><th>Họ tên</th><th>Chức danh</th><th>Phòng ban</th><th>Quyền</th><th></th></tr></thead>
-          <tbody>
-            {lk.people.map((p) => (
-              <tr key={p.id} style={p.active ? undefined : { opacity: 0.5 }}>
-                <td>{p.full_name}{!p.active && " (đã khóa)"}</td>
-                <td>{p.job_title}</td>
-                <td>{dept(p.department_id)}</td>
-                <td>{[ROLES.find((r) => r.key === p.role)?.label, ...groupNames(p.id)].join(", ")}</td>
-                <td>{(isAdmin || p.role !== "admin") && <Link href={`/admin/users/${p.id}`} className="btn ghost sm">Sửa</Link>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ListScope
+          unit="nhân viên"
+          placeholder="Tìm tên, chức danh, số điện thoại…"
+          depts={lk.departments}
+          tagLabel="Tất cả chức vụ"
+          tags={[...ROLES.map((r) => ({ id: r.key as string, name: r.label })), { id: "locked", name: "Đã khóa" }]}
+          items={lk.people.map((p) => ({ id: p.id, q: `${p.full_name} ${p.job_title} ${p.phone}`, dept: p.department_id, tags: p.active ? [p.role] : ["locked"] }))}
+        >
+          <DataTable
+            empty="Chưa có nhân viên."
+            start="Theo tên"
+            cols={[{ label: "Họ tên" }, { label: "Chức danh" }, { label: "Điện thoại" }, { label: "Phòng ban" }, { label: "Quyền" }, { label: "", sort: false }]}
+            rows={lk.people.map((p) => {
+              const d = p.department_id ? dept(p.department_id) : null;
+              const role = [ROLES.find((r) => r.key === p.role)?.label, ...groupNames(p.id)].join(", ");
+              return {
+                id: p.id,
+                dim: !p.active,
+                vals: [p.full_name, p.job_title, p.phone, d, role, null],
+                cells: [p.full_name + (p.active ? "" : " (đã khóa)"), p.job_title, p.phone, d ?? "—", role, (isAdmin || p.role !== "admin") && <Link key="e" href={`/admin/users/${p.id}`} className="btn ghost sm">Sửa</Link>],
+              };
+            })}
+          />
+        </ListScope>
       </section>
       <section className="panel">
         <h2>Thêm nhân viên</h2>
@@ -101,7 +113,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
                   Các bước ({n})
                 </Link>
                 <button className="btn ghost sm">Lưu</button>
-                <button className="btn ghost sm" name="delete" value="1" style={{ color: "var(--red)" }}>Xóa</button>
+                <ConfirmButton ask={`Xóa quy trình “${w.name}” cùng ${n} bước của nó?`} className="btn ghost sm" name="delete" value="1" style={{ color: "var(--red)" }}>Xóa</ConfirmButton>
               </form>
             );
           })}

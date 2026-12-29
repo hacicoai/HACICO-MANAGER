@@ -121,7 +121,7 @@ export default async function Projects() {
                 projectId={p.id}
                 groups={groups && groups.filter((g) => g.project_id === p.id)}
                 canManage={canManage}
-                head={<tr><th>Công việc ({all.length})</th><th>Phụ trách</th><th>Hạn</th><th>Trạng thái</th><th>Hoàn thành</th></tr>}
+                head={<tr><th>Công việc ({all.length})</th><th>Người giao</th><th>Phụ trách</th><th>Hạn</th><th>Trạng thái</th><th>Hoàn thành</th></tr>}
                 tasks={all.map((t) => {
                   const done = t.status === "done";
                   const tpct = done ? 100 : t.progress ?? 0;
@@ -142,6 +142,7 @@ export default async function Projects() {
                     ),
                     cells: (
                       <>
+                        <td data-l="Người giao">{name(t.created_by) || "—"}</td>
                         <td data-l="Phụ trách">{assigneesOf(t).map(name).filter(Boolean).join(", ") || "—"}</td>
                         <td data-l="Hạn" className={isLate(t) ? "late" : ""}>{fmtDate(t.due_date) || "—"}</td>
                         <td data-l="Trạng thái">{STATUSES.find((s) => s.key === t.status)?.label}</td>

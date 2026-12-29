@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { DataTable } from "@/components/ListTools";
+import { NavSelect } from "@/components/NavPick";
 import TimeTabs, { NeedSql } from "../TimeTabs";
 import { getLookups, getMe } from "@/lib/data";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -83,14 +85,7 @@ export default async function TimeStats({ searchParams }: { searchParams: Promis
           <Link key={p.key} href={q(p.key)} className={p.key === key ? "btn sm" : "btn ghost sm"}>{p.label}</Link>
         ))}
         {lead && (
-          <form className="acts">
-            <input type="hidden" name="p" value={key} />
-            <select name="dept" defaultValue={sp.dept ?? ""} className="btn ghost sm" aria-label="Phòng ban">
-              <option value="">Tất cả phòng ban</option>
-              {lk.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </select>
-            <button className="btn ghost sm">Lọc</button>
-          </form>
+          <NavSelect label="Phòng ban" value={sp.dept ?? ""} options={[{ id: "", name: "Tất cả phòng ban" }, ...lk.departments].map((d) => ({ value: d.id, name: d.name, href: `/time/stats?p=${key}${d.id ? `&dept=${d.id}` : ""}` }))} />
         )}
         <span className="meta">{fmtDate(from)} – {fmtDate(to)}</span>
       </div>
@@ -106,59 +101,47 @@ export default async function TimeStats({ searchParams }: { searchParams: Promis
       <div className="grid2">
         <section className="panel">
           <h2>Theo nhân sự</h2>
-          <table className="stack">
-            <thead><tr><th>Nhân sự</th><th>Số giờ</th><th>Ngày có làm</th><th style={{ width: "30%" }}></th></tr></thead>
-            <tbody>
-              {byPerson.map(({ p, h, days: d }) => (
-                <tr key={p.id}>
-                  <td data-l="Nhân sự">{p.full_name}</td>
-                  <td data-l="Số giờ"><b>{fmtHours(h)}</b></td>
-                  <td data-l="Ngày có làm">{d}</td>
-                  <td data-l=""><Bar v={h} max={maxP} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <DataTable
+            empty="Chưa có nhân sự."
+            start="Nhiều giờ nhất trước"
+            cols={[{ label: "Nhân sự" }, { label: "Số giờ", num: true }, { label: "Ngày có làm", num: true }, { label: "", sort: false, width: "30%" }]}
+            rows={byPerson.map(({ p, h, days: d }) => ({ id: p.id, vals: [p.full_name, h, d, null], cells: [p.full_name, <b key="h">{fmtHours(h)}</b>, d, <Bar key="b" v={h} max={maxP} />] }))}
+          />
         </section>
         <section className="panel">
           <h2>Theo dự án</h2>
-          <table className="stack">
-            <thead><tr><th>Dự án</th><th>Số giờ</th><th>Số người</th><th style={{ width: "30%" }}></th></tr></thead>
-            <tbody>
-              {byProject.map(([pid, v]) => (
-                <tr key={pid || "none"}>
-                  <td data-l="Dự án">{pid ? <Link href={`/projects#${pid}`}>{projName(pid)}</Link> : projName(null)}</td>
-                  <td data-l="Số giờ"><b>{fmtHours(v.h)}</b></td>
-                  <td data-l="Số người">{v.users.size}</td>
-                  <td data-l=""><Bar v={v.h} max={maxJ} /></td>
-                </tr>
-              ))}
-              {!byProject.length && <tr><td colSpan={4} className="empty">Chưa có giờ nào trong kỳ này.</td></tr>}
-            </tbody>
-          </table>
+          <DataTable
+            empty="Chưa có giờ nào trong kỳ này."
+            start="Nhiều giờ nhất trước"
+            cols={[{ label: "Dự án" }, { label: "Số giờ", num: true }, { label: "Số người", num: true }, { label: "", sort: false, width: "30%" }]}
+            rows={byProject.map(([pid, v]) => ({
+              id: pid || "none",
+              vals: [projName(pid || null), v.h, v.users.size, null],
+              cells: [pid ? <Link key="p" href={`/projects#${pid}`}>{projName(pid)}</Link> : projName(null), <b key="h">{fmtHours(v.h)}</b>, v.users.size, <Bar key="b" v={v.h} max={maxJ} />],
+            }))}
+          />
         </section>
       </div>
 
       <section className="panel">
         <h2>Theo công việc</h2>
-        <table className="stack">
-          <thead><tr><th>Công việc</th><th>Dự án</th><th>Giờ trong kỳ</th><th>Tổng đã ghi / dự kiến</th><th></th></tr></thead>
-          <tbody>
-            {byTask.map((x) => (
-              <tr key={x.id}>
-                <td data-l="Công việc"><Link href={`/tasks/${x.id}`}>{x.t?.title ?? "Công việc"}</Link>{selfMade.includes(x.id) && <> <SelfTag /></>}</td>
-                <td data-l="Dự án">{projName(x.t?.project_id)}</td>
-                <td data-l="Giờ trong kỳ">{fmtHours(x.h)}</td>
-                <td data-l="Tổng / dự kiến" className={x.over ? "overh" : ""}>
-                  {fmtHours(x.all)} / {x.est != null ? fmtHours(x.est) : "chưa đặt"}
-                  {x.over ? ` (vượt ${fmtHours(x.all - x.est!)})` : ""}
-                </td>
-                <td data-l="">{x.est ? <Bar v={x.all} max={x.est} over={x.over} /> : null}</td>
-              </tr>
-            ))}
-            {!byTask.length && <tr><td colSpan={5} className="empty">Chưa có giờ nào trong kỳ này.</td></tr>}
-          </tbody>
-        </table>
+        <DataTable
+          empty="Chưa có giờ nào trong kỳ này."
+          start="Việc vượt giờ trước"
+          cols={[{ label: "Công việc" }, { label: "Dự án" }, { label: "Giờ trong kỳ", num: true }, { label: "Tổng đã ghi / dự kiến", num: true }, { label: "", sort: false, width: "15%" }]}
+          rows={byTask.map((x) => ({
+            id: x.id,
+            vals: [x.t?.title ?? "Công việc", projName(x.t?.project_id), x.h, x.all, null],
+            cls: [undefined, undefined, undefined, x.over ? "overh" : undefined],
+            cells: [
+              <span key="t"><Link href={`/tasks/${x.id}`}>{x.t?.title ?? "Công việc"}</Link>{selfMade.includes(x.id) && <> <SelfTag /></>}</span>,
+              projName(x.t?.project_id),
+              fmtHours(x.h),
+              `${fmtHours(x.all)} / ${x.est != null ? fmtHours(x.est) : "chưa đặt"}${x.over ? ` (vượt ${fmtHours(x.all - x.est!)})` : ""}`,
+              x.est ? <Bar key="b" v={x.all} max={x.est} over={x.over} /> : null,
+            ],
+          }))}
+        />
       </section>
 
       {days.length > 0 && (

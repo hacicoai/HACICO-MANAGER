@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getMe } from "@/lib/data";
 import { initials } from "@/lib/format";
 import NavLinks from "@/components/NavLinks";
+import NavProgress from "@/components/NavProgress";
 import Bell from "@/components/Bell";
 import SwRegister from "@/components/SwRegister";
 import { RunningStrip } from "@/components/TimerButton";
@@ -27,6 +28,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
   ];
   return (
     <>
+      <NavProgress />
       <header className="top">
         <div className="wrap bar">
           <Link href="/" className="brand">HACICO</Link>
