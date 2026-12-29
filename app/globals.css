@@ -18,7 +18,8 @@ header.top nav a.on,header.top nav a:hover{background:#ffffff1f;color:#fff}
 .bell b{position:absolute;top:4px;right:2px;background:var(--red);color:#fff;font-size:11px;min-width:18px;height:18px;border-radius:9px;display:grid;place-items:center;padding:0 4px}
 .avatar{width:28px;height:28px;border-radius:50%;background:var(--g);color:#fff;font-size:11.5px;display:inline-grid;place-items:center;font-weight:600;flex:none}
 header .avatar{background:var(--lime);color:var(--g);width:34px;height:34px;text-decoration:none}
-main{padding:24px 16px 96px}
+main.wrap{padding:24px 16px 96px}
+@media(min-width:701px){td.meta{display:table-cell}}
 .head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
 .head h1{font-size:clamp(22px,3.4vw,30px)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--g);color:#fff;border:0;border-radius:8px;padding:10px 16px;font-weight:600;cursor:pointer;min-height:44px;text-decoration:none}
@@ -107,7 +108,7 @@ form.f label.check{display:flex;align-items:center;gap:8px;color:var(--ink);font
 .clock-times b{color:var(--ink);font-size:18px}
 .big-btn{min-height:64px;font-size:20px;border-radius:14px}
 .navpick{font-weight:500;max-width:100%}
-.notif-day{font-size:13.5px;color:var(--mute);background:var(--soft);padding:7px 12px}
+.panel .notif-day{margin:0;font-size:13.5px;color:var(--mute);background:var(--soft);padding:7px 12px}
 [hidden]{display:none!important}
 .sheet{overflow-x:auto}
 .sheet table{font-size:13px;min-width:max-content}
