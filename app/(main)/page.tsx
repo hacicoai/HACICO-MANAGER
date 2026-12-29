@@ -62,8 +62,8 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
       ) : (
         <>
           <TaskTable tasks={tasks} people={people} projects={projects} selfMade={selfMade} canPin={!!pinIds} scores={scores} />
-          {f.status !== "done" && f.status !== "failed" && (
-            <p style={{ color: "var(--mute)", fontSize: 13 }}>Việc hoàn thành hoặc không hoàn thành chỉ hiện nếu đóng trong 30 ngày qua. Chọn đúng trạng thái đó ở bộ lọc để xem tất cả.</p>
+          {!f.status && (
+            <p style={{ color: "var(--mute)", fontSize: 13 }}>Việc hoàn thành hoặc không hoàn thành chỉ hiện nếu đóng trong 30 ngày qua. Tích trạng thái đó ở bộ lọc để xem tất cả.</p>
           )}
         </>
       )}

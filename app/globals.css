@@ -273,3 +273,17 @@ form.f .mpick{display:inline-flex;margin-top:8px;cursor:pointer;color:var(--g);f
 .mview{border-top:4px solid #f59e0b}
 .mview p{margin:4px 0}.mview p>span{color:var(--mute)}
 .mflow.pickable li:not(:last-child)::after{top:50%;transform:translateY(-50%)}
+
+/* Ô chọn nhiều mục (bộ lọc Bảng công việc) */
+.msel{position:relative;flex:1 1 170px}
+.msel-btn{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:16px;text-align:left;cursor:pointer}
+.msel-btn span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.msel-btn::after{content:"";flex:none;width:7px;height:7px;margin:-4px 3px 0;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.msel-btn.on{border-color:var(--g2);font-weight:600}
+.msel-pop{position:absolute;z-index:16;left:0;right:0;margin-top:4px;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px #0003}
+.msel-pop input[type=search]{width:100%;margin-bottom:6px}
+.msel-list{max-height:min(420px,55vh);overflow-y:auto;overscroll-behavior:contain}
+.msel-list label{display:flex;align-items:center;gap:10px;min-height:38px;padding:6px 8px;border-radius:6px;font-size:15px;line-height:1.3;cursor:pointer;overflow-wrap:anywhere}
+.msel-list label:hover{background:var(--soft)}
+.filters .msel-list input{flex:none;width:18px;height:18px;min-height:0;margin:0;accent-color:light-dark(#00463c,#7fd3a8)}
+@media(max-width:700px){.filters{position:relative}.msel{position:static}.msel-list label{min-height:44px}}
