@@ -1,3 +1,4 @@
+import { repeatLabel, repeatOf } from "@/lib/repeat";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BellSync } from "@/components/Bell";
@@ -71,7 +72,7 @@ export default async function TaskPage({
     ["Ngày bắt đầu", fmtDate(t.start_date) || "—"],
     ["Hạn", <span key="d" className={isLate(t) ? "late" : ""}>{fmtDate(t.due_date) || "—"}{isLate(t) ? " (trễ hạn)" : ""}</span>],
     ["Ưu tiên", PRIORITIES.find((p) => p.key === t.priority)?.label],
-    ["Lặp lại", t.repeat_monthly ? "Hằng tháng" : "Không"],
+    ["Lặp lại", repeatLabel(repeatOf(t))],
   ];
   return (
     <>

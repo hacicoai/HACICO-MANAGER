@@ -28,6 +28,7 @@ export type Project = {
   archived: boolean;
   created_at: string;
 };
+export type RepeatEvery = "day" | "week" | "month";
 export type Task = {
   id: string;
   title: string;
@@ -43,6 +44,7 @@ export type Task = {
   status: Status;
   progress: number;
   repeat_monthly: boolean;
+  repeat_every?: RepeatEvery | null; // chu kỳ lặp lại; chưa có khi chưa chạy SQL 018
   estimate_hours?: number | null;
   group_id?: string | null; // nhóm việc trong dự án (SQL 010)
   status_note?: string; // lý do điều chỉnh / trả lại gần nhất; chưa có khi chưa chạy SQL 016
