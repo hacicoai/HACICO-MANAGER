@@ -1,3 +1,4 @@
+import { repeatLabel, repeatOf } from "@/lib/repeat";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { addComment, deleteTask, deleteTimeEntry } from "@/app/actions";
@@ -70,7 +71,7 @@ export default async function TaskPage({
     ["Phòng ban", lk.departments.find((d) => d.id === t.department_id)?.name ?? "—"],
     ["Hạn", <span key="d" className={isLate(t) ? "late" : ""}>{fmtDate(t.due_date) || "—"}{isLate(t) ? " (trễ hạn)" : ""}</span>],
     ["Ưu tiên", PRIORITIES.find((p) => p.key === t.priority)?.label],
-    ["Lặp lại", t.repeat_monthly ? "Hằng tháng" : "Không"],
+    ["Lặp lại", repeatLabel(repeatOf(t))],
   ];
   return (
     <>

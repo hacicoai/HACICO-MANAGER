@@ -11,6 +11,7 @@ import { cleanPerms, DEFAULT_PERMS, permsOf, type Perm, type PermGroup } from "@
 import { loadPermGroups } from "@/lib/perms-data";
 import { assigneesOf, isClosed, PRIORITIES, STATUSES, type Role, type Status, type Task } from "@/lib/types";
 import { canAdjust, canScore, firstStatus, flowError, hasFlow, isApprover, needsReason, type Actor } from "@/lib/flow";
+import { nextDates, REPEATS, repeatLabel, repeatOf } from "@/lib/repeat";
 import type { TaskGroup } from "@/lib/groups";
 import { hasTarget, recipients, type NoticeData, type NoticeGroup, type NoticeRow, type Targets } from "@/lib/notices";
 import { loadNotices } from "@/lib/notices-data";
@@ -22,13 +23,6 @@ const hoursOrNull = (v: string) => {
   return v && Number.isFinite(n) && n > 0 ? Math.min(99999, Math.round(n * 100) / 100) : null;
 };
 const statusLabel = (s: string) => STATUSES.find((x) => x.key === s)?.label ?? s;
-
-function addMonth(iso: string | null): string | null {
-  if (!iso) return null;
-  const [y, m, d] = iso.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, m, Math.min(d, 28)));
-  return dt.toISOString().slice(0, 10);
-}
 
 async function requirePerm(p: Perm) {
   const ctx = await getMe();
@@ -57,6 +51,7 @@ export async function signOut() {
 // ---------- Công việc ----------
 function taskFields(f: FormData) {
   const assignee_ids = [...new Set(f.getAll("assignee_ids").map(String).filter(Boolean))];
+  const repeat_every = REPEATS.find((r) => r.key === str(f, "repeat_every"))?.key ?? null;
   return {
     title: str(f, "title"),
     description: str(f, "description"),
@@ -66,7 +61,9 @@ function taskFields(f: FormData) {
     assignee_ids,
     due_date: orNull(str(f, "due_date")),
     priority: str(f, "priority") || "normal",
-    repeat_monthly: f.get("repeat_monthly") === "on",
+    // repeat_monthly giữ song song để vẫn lưu được khi chưa chạy SQL 018
+    repeat_monthly: repeat_every === "month",
+    repeat_every,
     // có quy trình giao việc (SQL 016) thì biểu mẫu không có ô trạng thái, tiến độ
     ...(f.has("status") ? { status: str(f, "status") as Status } : {}),
     ...(f.has("progress") ? { progress: Math.max(0, Math.min(100, Number(str(f, "progress")) || 0)) } : {}),
@@ -82,16 +79,25 @@ function taskFields(f: FormData) {
 type TaskFields = ReturnType<typeof taskFields> & { status_note?: string };
 type SaveResult = { data: Task | null; error: { code: string; message: string } | null };
 
-// Chưa chạy SQL 009 thì chưa có cột assignee_ids: giao một người vẫn lưu được như cũ,
-// giao nhiều người thì báo rõ thay vì âm thầm bỏ bớt người.
+// Cột mới chưa có vì chưa chạy SQL: bỏ cột đó ra rồi lưu như cũ nếu không mất gì
+// (giao một người, lặp hằng tháng), còn lại thì báo rõ thay vì âm thầm lưu thiếu.
 async function saveTask(fields: TaskFields, run: (x: Partial<TaskFields>) => PromiseLike<SaveResult>): Promise<SaveResult> {
-  const r = await run(fields);
-  if (r.error?.code !== "PGRST204" || !r.error.message.includes("assignee_ids")) return r;
-  const { assignee_ids, ...old } = fields;
-  if (assignee_ids.length > 1) {
-    return { data: null, error: { code: "NEED_009", message: "Chưa giao được cho nhiều người: Giám đốc cần chạy SQL 009 trong Supabase." } };
+  const x: Partial<TaskFields> = { ...fields };
+  for (;;) {
+    const r = await run(x);
+    if (r.error?.code !== "PGRST204") return r;
+    if ("assignee_ids" in x && r.error.message.includes("assignee_ids")) {
+      if (fields.assignee_ids.length > 1) {
+        return { data: null, error: { code: "NEED_SQL", message: "Chưa giao được cho nhiều người: Giám đốc cần chạy SQL 009 trong Supabase." } };
+      }
+      delete x.assignee_ids;
+    } else if ("repeat_every" in x && r.error.message.includes("repeat_every")) {
+      if (fields.repeat_every && fields.repeat_every !== "month") {
+        return { data: null, error: { code: "NEED_SQL", message: "Chưa lặp hằng ngày, hằng tuần được: Giám đốc cần chạy SQL 018 trong Supabase." } };
+      }
+      delete x.repeat_every;
+    } else return r;
   }
-  return run(old);
 }
 
 async function insertTask(f: FormData): Promise<{ id: string } | { error: string }> {
@@ -169,26 +175,44 @@ async function afterChange(before: Task, after: Task, actor: { id: string; full_
       },
       actor.id
     );
-    // Tháng này không hoàn thành thì việc tháng sau vẫn tự tạo
-    if (isClosed(after) && !isClosed(before) && after.repeat_monthly) {
-      const admin = createAdminClient();
-      await admin.from("tasks").insert({
-        title: after.title,
-        description: after.description,
-        project_id: after.project_id,
-        department_id: after.department_id,
-        assignee_id: after.assignee_id,
-        ...(after.assignee_ids ? { assignee_ids: after.assignee_ids } : {}),
-        created_by: after.created_by,
-        ...(hasFlow(after) ? { status: firstStatus(assigneesOf(after), after.created_by) } : {}),
-        priority: after.priority,
-        due_date: addMonth(after.due_date),
-        ...(after.start_date ? { start_date: addMonth(after.start_date) } : {}),
-        ...(after.group_id ? { group_id: after.group_id } : {}),
-        repeat_monthly: true,
-      });
-    }
+    // Kỳ này không hoàn thành thì việc kỳ sau vẫn tự tạo
+    if (isClosed(after) && !isClosed(before)) await createNextRepeat(after);
   }
+}
+
+/** Việc lặp lại vừa đóng: tạo việc cho kỳ kế tiếp */
+async function createNextRepeat(t: Task) {
+  const every = repeatOf(t);
+  if (!every) return;
+  const admin = createAdminClient();
+  const next = nextDates(every, t.start_date ?? null, t.due_date, todayVN());
+  // Mở lại việc rồi đóng lần nữa thì không tạo trùng kỳ đã có
+  if (next.due) {
+    let q = admin.from("tasks").select("id").eq("title", t.title).eq("due_date", next.due).neq("id", t.id);
+    q = t.repeat_every ? q.eq("repeat_every", t.repeat_every) : q.eq("repeat_monthly", true);
+    q = t.project_id ? q.eq("project_id", t.project_id) : q.is("project_id", null);
+    q = t.assignee_id ? q.eq("assignee_id", t.assignee_id) : q.is("assignee_id", null);
+    const { data: same } = await q.limit(1);
+    if (same?.length) return;
+  }
+  const { error } = await admin.from("tasks").insert({
+    title: t.title,
+    description: t.description,
+    project_id: t.project_id,
+    department_id: t.department_id,
+    assignee_id: t.assignee_id,
+    ...(t.assignee_ids ? { assignee_ids: t.assignee_ids } : {}),
+    created_by: t.created_by,
+    ...(hasFlow(t) ? { status: firstStatus(assigneesOf(t), t.created_by) } : {}),
+    priority: t.priority,
+    due_date: next.due,
+    ...(next.start ? { start_date: next.start } : {}),
+    ...(t.group_id ? { group_id: t.group_id } : {}),
+    ...(t.estimate_hours != null ? { estimate_hours: t.estimate_hours } : {}),
+    repeat_monthly: t.repeat_monthly,
+    ...(t.repeat_every ? { repeat_every: t.repeat_every } : {}),
+  });
+  if (error) console.error("Không tạo được việc lặp lại kỳ sau:", error.message);
 }
 
 const actorOf = (me: { id: string; role: Role }, can: (p: Perm) => boolean): Actor => ({ id: me.id, admin: me.role === "admin", manage: can("task.manage") });
@@ -208,13 +232,14 @@ async function ticketChanges(a: Task, b: TaskFields): Promise<string[]> {
     ["due_date", "Hạn", date],
     ["priority", "Ưu tiên", (v) => PRIORITIES.find((p) => p.key === v)?.label ?? ""],
     ["estimate_hours", "Giờ dự kiến", (v) => (v == null ? "(trống)" : String(Number(v)))],
-    ["repeat_monthly", "Lặp lại hằng tháng", (v) => (v ? "có" : "không")],
+    ["repeat_every", "Lặp lại", (v) => repeatLabel(v as string | null)],
   ];
   // xuống dòng trong ô mô tả gửi lên là \r\n, trong cơ sở dữ liệu có thể là \n
   const norm = (v: unknown) => (typeof v === "string" ? v.replace(/\r\n/g, "\n") : v ?? null);
+  const old = { ...a, repeat_every: repeatOf(a) };
   const out = rows
-    .filter(([k, , show]) => k in b && norm(a[k]) !== norm(b[k]) && show(a[k]) !== show(b[k]))
-    .map(([k, label, show]) => `${label}: ${show(a[k])} → ${show(b[k])}`);
+    .filter(([k, , show]) => k in b && norm(old[k]) !== norm(b[k]) && show(old[k]) !== show(b[k]))
+    .map(([k, label, show]) => `${label}: ${show(old[k])} → ${show(b[k])}`);
   if ("group_id" in b && (a.group_id ?? null) !== (b.group_id ?? null)) out.push("Nhóm việc: đã đổi");
   return out;
 }
@@ -222,18 +247,19 @@ async function ticketChanges(a: Task, b: TaskFields): Promise<string[]> {
 /** Người nhận sửa thẳng phiếu giao việc: lưu phần sửa, chuyển sang Điều chỉnh và báo người giao */
 async function adjustTask(before: Task, fields: TaskFields, why: string, me: { id: string; full_name: string }): Promise<{ error?: string }> {
   if (!fields.title) return { error: "Chưa nhập tên công việc." };
-  const { assignee_id: _a, assignee_ids: _b, progress: _p, ...content } = fields; // không đổi người phụ trách
   const changes = await ticketChanges(before, fields);
   if (!changes.length) return { error: "Bạn chưa sửa gì trên phiếu. Nếu phiếu đã hợp lý thì quay lại bấm Nhận việc." };
   const note = [...changes, ...(why ? [`Lý do: ${why.slice(0, 1000)}`] : [])].join("\n");
   const supabase = await createClient();
-  const { data: after, error } = await supabase
-    .from("tasks")
-    .update({ ...content, status: "adjust", status_note: note })
-    .eq("id", before.id)
-    .eq("status", before.status)
-    .select()
-    .maybeSingle<Task>();
+  const { data: after, error } = await saveTask(fields, ({ assignee_id: _a, assignee_ids: _b, progress: _p, ...content }) => // không đổi người phụ trách
+    supabase
+      .from("tasks")
+      .update({ ...content, status: "adjust", status_note: note })
+      .eq("id", before.id)
+      .eq("status", before.status)
+      .select()
+      .maybeSingle<Task>()
+  );
   if (error) return { error: error.message };
   if (!after) return { error: "Việc này vừa có người chuyển bước. Tải lại trang để xem mới nhất." };
   await supabase.from("task_comments").insert({ task_id: before.id, author_id: me.id, body: `Đã điều chỉnh phiếu giao việc:\n${note}` });
@@ -262,7 +288,7 @@ export async function updateTask(id: string, f: FormData): Promise<{ error?: str
   const { data: after, error } = await saveTask(fields, (x) =>
     supabase.from("tasks").update(x).eq("id", id).select().single<Task>()
   );
-  if (error?.code === "NEED_009") return { error: error.message };
+  if (error?.code === "NEED_SQL") return { error: error.message };
   if (error || !after) return { error: "Bạn không có quyền sửa công việc này." };
   await afterChange(before, after, me);
   revalidatePath("/", "layout");

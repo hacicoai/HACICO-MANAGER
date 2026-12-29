@@ -3,7 +3,9 @@ import { useState, useTransition } from "react";
 import { unstable_rethrow } from "next/navigation";
 import AssigneePicker from "@/components/AssigneePicker";
 import { flatten, indentName, type TaskGroup } from "@/lib/groups";
-import { assigneesOf, PRIORITIES, STATUSES, type Department, type Profile, type Project, type Task } from "@/lib/types";
+import { todayVN } from "@/lib/format";
+import { REPEATS, repeatHint, repeatOf } from "@/lib/repeat";
+import { assigneesOf, PRIORITIES, STATUSES, type Department, type Profile, type Project, type RepeatEvery, type Task } from "@/lib/types";
 
 export default function TaskForm({
   action,
@@ -45,6 +47,15 @@ export default function TaskForm({
   const [group, setGroup] = useState(t.group_id ?? "");
   const tree = flatten((groups ?? []).filter((g) => g.project_id === project));
   const [pct, setPct] = useState(t.progress ?? 0);
+  const [startDate, setStartDate] = useState(t.start_date ?? "");
+  const [due, setDue] = useState(t.due_date ?? "");
+  const [repeat, setRepeat] = useState<RepeatEvery | "">(repeatOf(t) ?? "");
+  const [dueTouched, setDueTouched] = useState(false);
+  const pickRepeat = (r: RepeatEvery | "") => {
+    setRepeat(r);
+    // Hạn gợi ý sẵn là một tuần nữa, việc hằng ngày thì gợi ý hôm nay. Người dùng đã tự chọn hạn thì giữ nguyên.
+    if (!task && !dueTouched) setDue(r === "day" ? todayVN() : t.due_date ?? "");
+  };
   const [pending, start] = useTransition();
   const [err, setErr] = useState("");
   const [initial] = useState(() => assigneesOf({ assignee_id: t.assignee_id ?? null, assignee_ids: t.assignee_ids }));
@@ -130,12 +141,12 @@ export default function TaskForm({
       <div className="two">
         <label>
           Ngày bắt đầu
-          <input type="date" name="start_date" defaultValue={t.start_date ?? ""} />
+          <input type="date" name="start_date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
           {t.start_date && <input type="hidden" name="had_start" value="1" />}
         </label>
         <label>
           Kết thúc (hạn hoàn thành)
-          <input type="date" name="due_date" defaultValue={t.due_date ?? ""} />
+          <input type="date" name="due_date" value={due} onChange={(e) => { setDue(e.target.value); setDueTouched(true); }} />
         </label>
       </div>
       <div className="two">
@@ -169,9 +180,15 @@ export default function TaskForm({
           </label>
         )}
       </div>
-      <label className="check">
-        <input type="checkbox" name="repeat_monthly" defaultChecked={t.repeat_monthly ?? false} />
-        Lặp lại hằng tháng (ví dụ bảo trì định kỳ): khi hoàn thành sẽ tự tạo việc cho tháng sau
+      <label>
+        Lặp lại
+        <select name="repeat_every" value={repeat} onChange={(e) => pickRepeat(e.target.value as RepeatEvery | "")}>
+          <option value="">Không lặp lại</option>
+          {REPEATS.map((r) => (
+            <option key={r.key} value={r.key}>{r.label}</option>
+          ))}
+        </select>
+        {repeat && <span aria-live="polite">{repeatHint(repeat, startDate, due, todayVN())}</span>}
       </label>
       {adjusting && (
         <label>

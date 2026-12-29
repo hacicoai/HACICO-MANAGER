@@ -1,6 +1,7 @@
 import Link from "next/link";
 import SelfTag from "@/components/SelfTag";
 import { fmtShort, initials, isLate } from "@/lib/format";
+import { repeatLabel, repeatOf } from "@/lib/repeat";
 import { isClosed, PRIORITIES, type Task } from "@/lib/types";
 
 export default function TaskCard({
@@ -26,7 +27,7 @@ export default function TaskCard({
         <span className={`tag pri-${t.priority}`}>{PRIORITIES.find((p) => p.key === t.priority)?.label}</span>
         {selfMade && <SelfTag />}
         {project && <span className="tag">{project}</span>}
-        {t.repeat_monthly && <span className="tag">Hằng tháng</span>}
+        {repeatOf(t) && <span className="tag">↻ {repeatLabel(repeatOf(t))}</span>}
       </div>
       <div className="meta" style={{ marginTop: 6 }}>
         {assignees.length ? (
