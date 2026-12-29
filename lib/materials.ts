@@ -59,7 +59,7 @@ export type MaterialDetail = MaterialView & {
   canAttach: boolean;
   stepDoers: string[][]; // tên người được giao, theo vị trí trong FLOW
   logs: { id: string; step: number | null; who: string; action: string; note: string; created_at: string }[];
-  files: { id: string; name: string; step: number; url: string | null; created_at: string }[];
+  files: { id: string; name: string; step: number; url: string | null; link: boolean; created_at: string }[];
 };
 
 /** Quyền cần có để làm một bước; null: việc của người đặt */
@@ -86,6 +86,22 @@ export function canActOn(m: At & Pick<MaterialRow, "cancelled" | "created_by" | 
   return m.created_by === u.id && (m.step === STEP.request || m.step === STEP.deliver);
 }
 
+/** Xem được đơn giá, tổng tiền và báo giá: Quản trị, người có quyền duyệt hoặc mua, người được giao Lấy giá, Đặt hàng, Giấy tờ.
+ *  Người đặt và người chỉ theo dõi dự án thì không. */
+export const canSeePrice = (m: Pick<MaterialRow, "doers">, u: Who): boolean =>
+  u.admin || u.can("material.approve") || u.can("material.approve_price") || u.can("material.buy") ||
+  [STEP.quote, STEP.order, STEP.papers].some((s) => m.doers?.[s]?.includes(u.id));
+/** Tệp và ghi chú ở các bước này thường có giá: báo giá, duyệt giá, đơn hàng, hóa đơn */
+const PRICE_STEPS: number[] = [STEP.quote, STEP.approvePrice, STEP.order, STEP.papers];
+export const isPriceFile = (step: number) => PRICE_STEPS.includes(step);
+const PRICE_FLOW = FLOW.flatMap((_, i) => (PRICE_STEPS.some((s) => i === toFlow(s) || (s === STEP.approvePrice && i === s + 1)) ? [i] : []));
+/** Bỏ số tiền và ghi chú có thể nhắc tới giá khỏi một dòng lịch sử. step null: dòng cũ chưa xếp bước, coi như có giá. */
+export const hidePriceInLog = <T extends { step: number | null; action: string; note: string }>(l: T): T => ({
+  ...l,
+  action: l.action.replace(/ [\d.,]+ đ(?=,|$)/, ""),
+  note: l.step === null || PRICE_FLOW.includes(l.step) ? "" : l.note,
+});
+
 /** Giao việc: Quản trị và người có quyền làm bước đó. Người được giao không giao tiếp được. */
 export const canAssign = (m: At & Pick<MaterialRow, "cancelled">, u: Who): boolean =>
   !m.cancelled && isWork(m.step) && (u.admin || u.can(permOf(m)!));
@@ -102,6 +118,20 @@ export const materialCode = (no: number) => `VT-${String(no).padStart(3, "0")}`;
 export const itemsTotal = (items: MaterialItem[]) => items.reduce((a, i) => a + Math.round(i.qty * (i.price ?? 0)), 0);
 export const fmtNum = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 3 });
 export const fmtMoney = (n: number) => `${fmtNum(n)} đ`;
+
+/** Link người dùng dán vào, thiếu https:// thì tự thêm. Không phải link web thì trả về null. */
+export function parseLink(v: string): string | null {
+  const s = v.trim();
+  if (!s || /\s/.test(s) || s.length > 2000) return null;
+  try {
+    const u = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(s) ? s : `https://${s}`);
+    return /^https?:$/.test(u.protocol) && u.hostname.includes(".") && !u.username ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+/** Tệp và link nằm chung cột path: tệp trong kho luôn bắt đầu bằng vat-tu/ */
+export const isLink = (path: string) => /^https?:\/\//.test(path);
 
 /** Số lượng gõ kiểu Việt Nam: "1.500" là một nghìn rưỡi, "2,5" là hai phẩy năm. Sai thì trả về null. */
 export function parseQty(v: string): number | null {

@@ -66,9 +66,9 @@ export default function MaterialForm({
       for (const [i, p] of files.entries()) {
         if (!p.path) {
           setProgress(`Đang tải tệp ${i + 1}/${files.length}…`);
-          const path = await uploadMaterialFile("moi", p.file);
+          const { path, error } = await uploadMaterialFile("moi", p.file);
           if (!path) {
-            setError(`Không tải lên được “${p.file.name}”. Phiếu chưa được gửi, hãy thử lại hoặc bỏ tệp này.`);
+            setError(`Không tải lên được “${p.file.name}” (${error}). Phiếu chưa được gửi, hãy thử lại hoặc bỏ tệp này.`);
             return;
           }
           p.path = path;

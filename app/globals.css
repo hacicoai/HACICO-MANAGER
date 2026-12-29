@@ -255,6 +255,12 @@ form.f .mpick{display:inline-flex;margin-top:8px;cursor:pointer;color:var(--g);f
 .pfound{margin-bottom:12px;font-size:14px}
 @media(max-width:700px){.prange select{flex:1 1 100%}.prange label{flex:1 1 100%}}
 .massign{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:8px 12px;border:1px solid var(--line);border-radius:8px;margin-bottom:12px}
+.mattach{display:grid;gap:8px;margin-top:10px;justify-items:start}
+.mattach label.btn{cursor:pointer}
+.mattach p{margin:0}
+.mlink{display:flex;gap:8px;width:100%}
+.mlink .inp{flex:1;min-width:0}
+.mlink .btn{flex:none}
 .mflow.pickable li{padding:0}
 .mflow.pickable button{all:unset;cursor:pointer;padding:6px 9px;border-radius:6px}
 .mflow.pickable button:hover{text-decoration:underline}

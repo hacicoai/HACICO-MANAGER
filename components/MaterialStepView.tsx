@@ -1,3 +1,4 @@
+import { MaterialFileRow } from "@/components/MaterialAttach";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import { FLOW, FLOW_WHO, flowIndex, fmtMoney, isFileOnly, itemsTotal, toFlow, type MaterialDetail } from "@/lib/materials";
 
@@ -39,10 +40,7 @@ export default function MaterialStepView({ m, at, onClose }: { m: MaterialDetail
       ))}
       {!logs.length && <p className="meta">Chưa có thao tác nào ở bước này.</p>}
       {files.map((f) => (
-        <div key={f.id} className="mfile">
-          <a href={f.url ?? undefined} target="_blank" rel="noreferrer">{f.name}</a>
-          <span className="meta">{fmtDateTime(f.created_at)}</span>
-        </div>
+        <MaterialFileRow key={f.id} f={f} />
       ))}
     </section>
   );
