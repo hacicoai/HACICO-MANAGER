@@ -1,27 +1,28 @@
 "use client";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { addMaterialFile, assignMaterial, cancelMaterial, confirmMaterial, quoteMaterial, reviewMaterial } from "@/app/material-actions";
+import { addMaterialFile, addMaterialLink, assignMaterial, cancelMaterial, confirmMaterial, quoteMaterial, reviewMaterial } from "@/app/material-actions";
 import AssigneePicker from "@/components/AssigneePicker";
 import Dialog from "@/components/Dialog";
+import MaterialAttach, { MaterialFileRow } from "@/components/MaterialAttach";
 import MaterialForm from "@/components/MaterialForm";
 import MaterialSteps from "@/components/MaterialSteps";
 import MaterialStepView from "@/components/MaterialStepView";
 import { fmtDate, fmtDateTime } from "@/lib/format";
-import { doersNow, finalPrice, FLOW, flowIndex, fmtMoney, fmtNum, isFileOnly, itemsTotal, materialCode, MATERIAL_STEPS, parsePrice, STEP, type MaterialDetail } from "@/lib/materials";
+import { doersNow, finalPrice, FLOW, flowIndex, fmtMoney, fmtNum, isFileOnly, itemsTotal, materialCode, parsePrice, STEP, type MaterialDetail } from "@/lib/materials";
 import type { Profile } from "@/lib/types";
-import { MATERIAL_ACCEPT, uploadMaterialFile } from "@/lib/material-upload";
+import { uploadMaterialFile } from "@/lib/material-upload";
 
 type Result = { error?: string; data?: MaterialDetail | null };
 
 // Câu hỏi và nút của từng bước
 const TODO: Record<number, { title: string; hint: string; button: string; note: string }> = {
   [STEP.approve]: { title: "Phê duyệt đề nghị", hint: "Xem danh sách vật tư rồi duyệt để chuyển sang lấy giá.", button: "Duyệt", note: "Ghi chú, hoặc lý do nếu trả lại" },
-  [STEP.quote]: { title: "Lấy giá", hint: "Nhập nhà cung cấp và đơn giá từng loại. Có báo giá thì đính kèm ở mục Tệp.", button: "Gửi duyệt giá", note: "Ghi chú: đã gồm VAT chưa, thời hạn báo giá…" },
+  [STEP.quote]: { title: "Lấy giá", hint: "Nhập nhà cung cấp và đơn giá từng loại. Có báo giá thì đính kèm tệp hoặc link ở dưới.", button: "Gửi duyệt giá", note: "Ghi chú: đã gồm VAT chưa, thời hạn báo giá…" },
   [STEP.approvePrice]: { title: "Trưởng phòng duyệt giá", hint: "Duyệt thì chuyển Quản trị duyệt lần cuối, trả lại thì lấy giá lại.", button: "Duyệt giá", note: "Ghi chú, hoặc lý do nếu trả lại" },
   [STEP.order]: { title: "Đặt hàng", hint: "Đặt hàng với nhà cung cấp xong thì xác nhận ở đây.", button: "Đã đặt hàng", note: "Ghi chú: số đơn hàng, tiền cọc…" },
   [STEP.deliver]: { title: "Giao hàng", hint: "Kiểm đủ số lượng, đúng quy cách rồi xác nhận.", button: "Đã nhận đủ hàng", note: "Ghi chú khi nhận hàng" },
-  [STEP.papers]: { title: "Giấy tờ", hint: "Đính kèm hóa đơn, phiếu giao hàng, chứng chỉ… ở mục Tệp, hoặc ghi nơi lưu giấy tờ.", button: "Đủ giấy tờ, hoàn thành", note: "Số hóa đơn, nơi lưu giấy tờ" },
+  [STEP.papers]: { title: "Giấy tờ", hint: "Đính kèm hóa đơn, phiếu giao hàng, chứng chỉ… ở dưới, hoặc ghi nơi lưu giấy tờ.", button: "Đủ giấy tờ, hoàn thành", note: "Số hóa đơn, nơi lưu giấy tờ" },
 };
 
 const FINAL = { title: "Quản trị duyệt giá", hint: "Trưởng phòng đã duyệt. Duyệt thì chuyển sang đặt hàng, trả lại thì lấy giá lại.", button: "Duyệt giá lần cuối", note: "Ghi chú, hoặc lý do nếu trả lại" };
@@ -34,7 +35,9 @@ export default function MaterialTicket({ initial, people, canViewSteps, projects
   const [date, setDate] = useState("");
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [upload, setUpload] = useState("");
+  const [upload, setUpload] = useState(""); // đang tải tệp hoặc lưu link
+  const [link, setLink] = useState("");
+  const [fileErr, setFileErr] = useState("");
   const [err, setErr] = useState("");
 
   const [view, setView] = useState<number | null>(null); // bước đang bấm xem trên thanh quy trình
@@ -59,6 +62,11 @@ export default function MaterialTicket({ initial, people, canViewSteps, projects
     running.current = true;
     setBusy(true);
     setErr("");
+    // Link đã dán mà quên bấm "Thêm link" thì lưu luôn, không để mất
+    if (!(await saveLink())) {
+      running.current = false;
+      return setBusy(false);
+    }
     take(await call().catch(() => ({ error: "Mất kết nối. Hãy tải lại trang để xem phiếu đã được lưu chưa." })));
     running.current = false;
     setBusy(false);
@@ -88,29 +96,39 @@ export default function MaterialTicket({ initial, people, canViewSteps, projects
     setPick(null);
   };
 
-  const attach = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? []);
-    e.target.value = "";
+  const setFiles = (files: MaterialDetail["files"]) => setM((cur) => ({ ...cur, files })); // chỉ đổi tệp, giữ nguyên các ô đang nhập
+  /** Lưu link đang gõ. Trả về false nếu chưa lưu được. */
+  const saveLink = async () => {
+    if (!link.trim()) return true;
+    setUpload("Đang lưu link…");
+    const r: Result = await addMaterialLink(m.id, link).catch(() => ({ error: "Mất kết nối, chưa lưu được link." }));
+    setUpload("");
+    setFileErr(r.error ?? "");
+    if (r.data) setFiles(r.data.files);
+    if (!r.error) setLink("");
+    return !r.error;
+  };
+  const attach = async (files: File[]) => {
     const failed: string[] = [];
-    setErr("");
+    setFileErr("");
     for (const [i, f] of files.entries()) {
       setUpload(`Đang tải ${i + 1}/${files.length}…`);
-      const path = await uploadMaterialFile(m.id, f);
-      const r: Result = !path ? { error: "x" } : await addMaterialFile(m.id, path, f.name).catch(() => ({ error: "x" }));
-      if (r.error) failed.push(f.name);
-      else if (r.data) {
-        const { files: list } = r.data;
-        setM((cur) => ({ ...cur, files: list })); // chỉ thêm tệp, giữ nguyên các ô đang nhập
-      }
+      const up = await uploadMaterialFile(m.id, f);
+      const r: Result = up.error !== undefined ? { error: up.error } : await addMaterialFile(m.id, up.path, f.name).catch(() => ({ error: "mất kết nối" }));
+      if (r.error) failed.push(`${f.name} (${r.error})`);
+      else if (r.data) setFiles(r.data.files);
     }
     setUpload("");
-    if (failed.length) setErr("Không tải lên được: " + failed.join(", "));
+    if (failed.length) setFileErr("Không tải lên được: " + failed.join(", "));
   };
 
   const priced = quoting || m.items.some((i) => i.price);
   const total = quoting ? itemsTotal(m.items.map((i, k) => ({ ...i, price: parsePrice(prices[k] ?? "") }))) : itemsTotal(m.items);
   const fileOnly = isFileOnly(m.items);
   const todo = finalPrice(m) ? FINAL : TODO[m.step];
+  // Đang làm một bước thì chỗ đính kèm nằm ngay trong khung của bước đó, còn lại nằm ở mục Tệp đính kèm
+  const attachInStep = m.canAct && !!todo && !review && m.canAttach;
+  const attacher = <MaterialAttach link={link} setLink={setLink} status={upload} error={fileErr} disabled={busy || !!upload} onFiles={attach} onLink={saveLink} />;
   const rows: [string, React.ReactNode][] = [
     ["Dự án", m.project_id ? <Link href={`/materials?project=${m.project_id}`}>{m.project}</Link> : "Mua chung, không theo dự án"],
     ["Người đặt", `${m.requester}, ${fmtDateTime(m.created_at)}`],
@@ -143,22 +161,9 @@ export default function MaterialTicket({ initial, people, canViewSteps, projects
         <div>
           <div className="panel">
             <h2>Tệp đính kèm</h2>
-            {m.files.map((f) => (
-              <div key={f.id} className="mfile">
-                <a href={f.url ?? undefined} target="_blank" rel="noreferrer">{f.name}</a>
-                <span className="meta">{fmtDateTime(f.created_at)} <span className="tag">{MATERIAL_STEPS[f.step].name}</span></span>
-              </div>
-            ))}
+            {m.files.map((f) => <MaterialFileRow key={f.id} f={f} tag />)}
             {!m.files.length && <p className="meta">Chưa có tệp nào.</p>}
-            {m.canAttach && (
-              <div className="acts" style={{ marginTop: 10 }}>
-                <label className="btn ghost sm" style={{ cursor: "pointer" }}>
-                  + Thêm tệp
-                  <input type="file" multiple accept={MATERIAL_ACCEPT} onChange={attach} disabled={!!upload} hidden />
-                </label>
-                {upload && <span className="meta">{upload}</span>}
-              </div>
-            )}
+            {m.canAttach && !attachInStep && attacher}
           </div>
           {(!fileOnly || priced) && (
           <div className="panel">
@@ -194,7 +199,7 @@ export default function MaterialTicket({ initial, people, canViewSteps, projects
           {m.canAct && todo && (
             <div className={`panel${m.mine ? " mtodo" : ""}`}>
               <h2>{todo.title}</h2>
-              <p className="meta">{quoting && fileOnly ? "Nhập nhà cung cấp và tổng tiền của cả lô vào ô Đơn giá ở trên, đính kèm báo giá ở mục Tệp đính kèm." : todo.hint}</p>
+              <p className="meta">{quoting && fileOnly ? "Nhập nhà cung cấp và tổng tiền của cả lô vào ô Đơn giá ở trên, đính kèm tệp hoặc link báo giá ở dưới." : todo.hint}</p>
               {m.canAssign && (
                 <div className="massign">
                   <span>{m.doerNames.length ? <>Đã giao: <b>{m.doerNames.join(", ")}</b></> : "Chưa giao cho ai"}</span>
@@ -206,9 +211,16 @@ export default function MaterialTicket({ initial, people, canViewSteps, projects
                 {quoting && <label className="lbl">Nhà cung cấp *<input className="inp" value={supplier} onChange={(e) => setSupplier(e.target.value)} /></label>}
                 {m.step === STEP.order && <label className="lbl">Ngày dự kiến giao<input className="inp" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>}
                 <label className="lbl">Ghi chú<textarea className="inp" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder={todo.note} /></label>
+                {attachInStep && (
+                  <div>
+                    <span className="lbl">{quoting ? "Báo giá đính kèm (tệp hoặc link)" : "Đính kèm (tệp hoặc link)"}</span>
+                    {m.files.filter((f) => f.step === m.step).map((f) => <MaterialFileRow key={f.id} f={f} />)}
+                    {attacher}
+                  </div>
+                )}
               </div>
               <div className="acts" style={{ marginTop: 12 }}>
-                <button type="button" className="btn" disabled={busy} onClick={next}>{busy ? "Đang lưu…" : todo.button}</button>
+                <button type="button" className="btn" disabled={busy || !!upload} onClick={next}>{busy ? "Đang lưu…" : todo.button}</button>
                 {review && <button type="button" className="btn ghost" style={{ color: "var(--red)" }} disabled={busy} onClick={back}>Trả lại</button>}
               </div>
             </div>

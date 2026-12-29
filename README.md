@@ -16,7 +16,7 @@ Dùng được trên máy tính và điện thoại (cài lên màn hình chính
 - **Chấm công**: bấm Vào ca / Ra ca trên điện thoại, app ghi giờ máy chủ và vị trí GPS, tự tính công, đi muộn, về sớm; Giám đốc và trưởng phòng xem bảng công tháng, tải file Excel.
 - **Tổng quan**: việc đang mở, trễ hạn, sắp đến hạn, chờ duyệt, khối lượng theo phòng ban.
 - **Thông báo** trong app và trên điện thoại khi: được giao việc, có trao đổi mới, việc chuyển trạng thái / chờ duyệt, việc sắp đến hạn hoặc trễ hạn (nhắc mỗi sáng 7h).
-- **Vật tư**: phiếu đặt vật tư theo từng dự án, đính kèm tệp hoặc nhập từng loại, đi qua các bước Đặt vật tư → Phê duyệt → Lấy giá → Trưởng phòng duyệt giá → Quản trị duyệt giá → Đặt hàng → Giao hàng → Giấy tờ → Hoàn thành; mỗi bước tự báo cho người phải làm tiếp.
+- **Vật tư**: phiếu đặt vật tư theo từng dự án, đính kèm tệp hoặc nhập từng loại, đi qua các bước Đặt vật tư → Phê duyệt → Lấy giá → Trưởng phòng duyệt giá → Quản trị duyệt giá → Đặt hàng → Giao hàng → Giấy tờ → Hoàn thành; tệp hoặc link báo giá đính kèm ngay ở bước Lấy giá; người đặt không xem được giá; mỗi bước tự báo cho người phải làm tiếp.
 - **Bảng thông báo**: đăng thông báo chung, hoặc tích chọn phòng ban, nhóm, từng người; đánh dấu chưa đọc, người đăng xem được ai đã xem.
 - **Phân quyền theo nhóm**: ba chức vụ Quản trị (Giám đốc), Trưởng phòng, Nhân viên; Quản trị tích chọn quyền cho từng chức vụ và lập thêm nhóm quyền trong Quản trị → Phân quyền. Quản trị tạo tài khoản, sửa phòng ban và các bước quy trình ngay trong app.
 

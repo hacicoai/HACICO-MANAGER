@@ -1,8 +1,8 @@
 "use server";
 
 import { getMe } from "@/lib/data";
-import { canActOn, canAssign, canCancel, doersNow, FILE_ITEM, finalPrice, FLOW, flowIndex, fmtMoney, itemsTotal, materialCode, permOf, STEP, type MaterialDetail, type MaterialItem, type MaterialRow } from "@/lib/materials";
-import { loadMaterial, materialUser } from "@/lib/materials-data";
+import { canActOn, canAssign, canCancel, doersNow, FILE_ITEM, finalPrice, FLOW, flowIndex, fmtMoney, itemsTotal, materialCode, parseLink, permOf, STEP, type MaterialDetail, type MaterialItem, type MaterialRow } from "@/lib/materials";
+import { loadMaterial, materialUser, visibleRow } from "@/lib/materials-data";
 import { notifyNow } from "@/lib/notify";
 import { permsOf, type Perm } from "@/lib/perms";
 import { loadPermGroups } from "@/lib/perms-data";
@@ -131,8 +131,7 @@ type Change = { patch: Patch; action: string; note?: string; tell?: (after: Mate
 
 /** Khung chung: đọc phiếu theo quyền xem, tính thay đổi, chỉ ghi nếu phiếu chưa bị ai đổi từ lúc người dùng mở */
 async function change(id: string, version: number, make: (m: MaterialRow) => Change | Promise<Change>): Promise<Result> {
-  const { supabase } = await getMe();
-  const { data: m } = await supabase.from("material_requests").select("*").eq("id", id).maybeSingle<MaterialRow>();
+  const m = await visibleRow(id);
   if (!m) return { error: "Không tìm thấy phiếu vật tư." };
   const stale = { error: "Phiếu vừa được người khác xử lý. Màn hình đã cập nhật, hãy xem lại." };
   if (m.version !== version) return { ...stale, data: await loadMaterial(id) };
@@ -256,11 +255,25 @@ export async function cancelMaterial(id: string, version: number): Promise<Resul
 
 /** Ghi lại tệp trình duyệt vừa tải lên kho */
 export async function addMaterialFile(id: string, path: string, name: string): Promise<Result> {
+  if (!path.startsWith(`vat-tu/${id}/`)) return { error: "Tệp không hợp lệ." };
+  return attach(id, path, name);
+}
+
+/** Đính kèm link (Google Drive, Zalo, trang của nhà cung cấp…) thay cho tệp */
+export async function addMaterialLink(id: string, link: string): Promise<Result> {
+  const url = parseLink(link);
+  if (!url) return { error: "Link chưa đúng. Hãy sao chép cả đường link rồi dán lại." };
+  return attach(id, url, link.trim().replace(/^https?:\/\//i, ""));
+}
+
+async function attach(id: string, path: string, name: string): Promise<Result> {
   const { me } = await getMe();
   const m = await loadMaterial(id);
   if (!m?.canAttach) return { error: "Bạn không đính kèm được vào phiếu này." };
-  if (!path.startsWith(`vat-tu/${id}/`)) return { error: "Tệp không hợp lệ." };
   const { error } = await createAdminClient().from("material_files").insert({ request_id: id, step: Math.min(m.step, STEP.papers), path, name, uploaded_by: me.id });
-  if (error) return { error: "Chưa lưu được tệp: " + name };
+  if (error) {
+    console.error("Không lưu được tệp vật tư:", error);
+    return { error: "Máy chủ chưa ghi lại được, hãy thử lại." };
+  }
   return { data: await loadMaterial(id) };
 }
