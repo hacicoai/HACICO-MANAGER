@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { addReportComment } from "@/app/actions";
+import { FItem, ListScope } from "@/components/ListTools";
+import { NavDate, NavSelect } from "@/components/NavPick";
 import TimeTabs, { NeedSql } from "../TimeTabs";
 import { getLookups, getMe } from "@/lib/data";
 import { fmtDate, fmtDateTime, initials, todayVN } from "@/lib/format";
@@ -119,20 +121,23 @@ export default async function DailyReports({ searchParams }: { searchParams: Pro
           <div className="acts">
             <Link className="btn ghost sm" href={q(addDays(to, -1))}>‹ Ngày trước</Link>
             {to < today && <Link className="btn ghost sm" href={q(addDays(to, 1))}>Ngày sau ›</Link>}
-            <form className="acts">
-              <input type="hidden" name="d" value={to} />
-              <select name="dept" defaultValue={sp.dept ?? ""} className="btn ghost sm" aria-label="Phòng ban">
-                <option value="">Tất cả phòng ban</option>
-                {lk.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-              </select>
-              <button className="btn ghost sm">Lọc</button>
-            </form>
+            {to < today && <Link className="btn ghost sm" href={q(today)}>Hôm nay</Link>}
+            <NavDate label="Chọn ngày" value={to} max={today} href={`/time/reports?${sp.dept ? `dept=${sp.dept}&` : ""}d=`} />
+            <NavSelect label="Phòng ban" value={sp.dept ?? ""} options={[{ id: "", name: "Tất cả phòng ban" }, ...lk.departments].map((d) => ({ value: d.id, name: d.name, href: `/time/reports?d=${to}${d.id ? `&dept=${d.id}` : ""}` }))} />
           </div>
         </div>
         <p className="meta">Giờ được tính tự động từ các lần bấm Bắt đầu / Dừng trên công việc. Nhân viên gửi báo cáo ở tab “Hôm nay của tôi”.</p>
+        <ListScope
+          unit="nhân viên"
+          placeholder="Tìm tên nhân viên…"
+          tagLabel="Đã gửi và chưa gửi"
+          tags={[{ id: "sent", name: "Đã gửi báo cáo" }, { id: "none", name: "Chưa gửi báo cáo" }]}
+          items={people.map((p) => ({ id: p.id, q: p.full_name, tags: [reports.some((r) => r.user_id === p.id) ? "sent" : "none"] }))}
+        >
         {[...people]
           .sort((a, b) => Number(reports.some((r) => r.user_id === b.id)) - Number(reports.some((r) => r.user_id === a.id)))
-          .map((p) => <Card key={p.id} who={p} day={to} />)}
+          .map((p) => <FItem key={p.id + to} ids={[p.id]}><Card who={p} day={to} /></FItem>)}
+        </ListScope>
         {!people.length && <p className="empty">Chưa có nhân sự.</p>}
       </section>
     </>

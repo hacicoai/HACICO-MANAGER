@@ -3,7 +3,7 @@ import { saveDailyReport } from "@/app/actions";
 import TimerButton, { Elapsed } from "@/components/TimerButton";
 import TimeTabs, { NeedSql } from "./TimeTabs";
 import { getLookups, getMe } from "@/lib/data";
-import { fmtDate, fmtDateTime, initials, todayVN } from "@/lib/format";
+import { fmtDate, fmtDateTime, fmtShort, initials, isLate, todayVN } from "@/lib/format";
 import { entryHours, fmtHours, sumHours, type DailyReport, type ReportComment } from "@/lib/timelog";
 import { getRunning, hasTimelog, loadEntries, loadTaskEntries } from "@/lib/timelog-data";
 import { loadOpenTasksOf } from "@/lib/tasks";
@@ -80,6 +80,7 @@ export default async function TimeToday() {
                   <Link href={`/tasks/${t.id}`} style={{ fontWeight: 600 }}>{t.title}</Link>
                   <div className="meta">
                     {project(t) && <span>{project(t)}</span>}
+                    {t.due_date && <span className={isLate(t) ? "late" : ""}>hạn {fmtShort(t.due_date)}{isLate(t) ? " (trễ)" : ""}</span>}
                     {byTask.get(t.id) ? <span>hôm nay {fmtHours(byTask.get(t.id)!)} giờ</span> : null}
                     <span className={over ? "overh" : ""}>
                       tổng {fmtHours(total)}{est != null ? ` / ${fmtHours(est)}` : ""} giờ{over ? " (vượt dự kiến)" : ""}

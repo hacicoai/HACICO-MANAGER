@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { adminSetAttendance, saveAttendanceSettings } from "@/app/actions";
+import ConfirmButton from "@/components/ConfirmButton";
+import { FRow, ListScope } from "@/components/ListTools";
+import { NavSelect } from "@/components/NavPick";
 import AttTabs from "../AttTabs";
 import { getLookups, getMe } from "@/lib/data";
 import { getAttSettings, loadAttendance, monthParam } from "@/lib/attendance-data";
@@ -47,6 +50,17 @@ export default async function TeamAttendance({ searchParams }: { searchParams: P
     <>
       <div className="head"><h1>Chấm công</h1></div>
       <AttTabs on="team" />
+      <ListScope
+        unit="nhân viên"
+        placeholder="Tìm tên nhân viên…"
+        depts={lk.departments}
+        tagLabel="Hôm nay: tất cả"
+        tags={[{ id: "none", name: "Hôm nay chưa chấm" }, { id: "in", name: "Hôm nay đã vào ca" }, { id: "late", name: "Hôm nay đi muộn" }]}
+        items={people.map((p) => {
+          const a = todayBy.get(p.id);
+          return { id: p.id, q: p.full_name, dept: p.department_id, tags: [a?.check_in ? "in" : "none", ...(computeDay(a, s)?.late ? ["late"] : [])] };
+        })}
+      >
 
       <section className="panel">
         <h2>Hôm nay {fmtDate(today)}: {inCount}/{people.length} người đã vào ca</h2>
@@ -59,7 +73,7 @@ export default async function TeamAttendance({ searchParams }: { searchParams: P
               const inMap = mapLink(a?.in_lat ?? null, a?.in_lng ?? null);
               const outMap = mapLink(a?.out_lat ?? null, a?.out_lng ?? null);
               return (
-                <tr key={p.id}>
+                <FRow key={p.id} id={p.id}>
                   <td data-l="">
                     <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                       <span className="avatar">{initials(p.full_name)}</span>
@@ -84,7 +98,7 @@ export default async function TeamAttendance({ searchParams }: { searchParams: P
                     ) : ""}
                   </td>
                   <td data-l="Nơi làm">{a ? projectName(a.project_id) || "Văn phòng" : ""}</td>
-                </tr>
+                </FRow>
               );
             })}
           </tbody>
@@ -95,6 +109,7 @@ export default async function TeamAttendance({ searchParams }: { searchParams: P
         <div className="head" style={{ marginBottom: 8 }}>
           <h2 style={{ margin: 0 }}>Bảng công tháng {m}/{y}</h2>
           <div className="acts">
+            <NavSelect label="Chọn tháng" value={month} options={[...new Set([month, ...Array.from({ length: 24 }, (_, i) => shiftMonth(today.slice(0, 7), -i))])].sort().reverse().map((x) => ({ value: x, name: `Tháng ${x.slice(5)}/${x.slice(0, 4)}`, href: `/attendance/team?m=${x}` }))} />
             <Link className="btn ghost sm" href={`/attendance/team?m=${shiftMonth(month, -1)}`}>‹ Tháng trước</Link>
             {month < today.slice(0, 7) && <Link className="btn ghost sm" href={`/attendance/team?m=${shiftMonth(month, 1)}`}>Tháng sau ›</Link>}
             <a className="btn sm" href={`/attendance/export?m=${month}`}>Tải file Excel</a>
@@ -120,20 +135,21 @@ export default async function TeamAttendance({ searchParams }: { searchParams: P
                 const by = new Map(mine.map((r) => [r.work_date, r]));
                 const sum = summarize(mine, days, s, today);
                 return (
-                  <tr key={p.id}>
+                  <FRow key={p.id} id={p.id}>
                     <td>{p.full_name}</td>
                     {days.map((d) => <Cell key={d} a={by.get(d)} d={d} today={today} s={s} />)}
                     <td><b>{fmtCong(sum.cong)}</b></td>
                     <td className={sum.lateTimes ? "late" : ""}>{sum.lateTimes || ""}</td>
                     <td className={sum.missingOut ? "late" : ""}>{sum.missingOut || ""}</td>
                     <td>{sum.absent || ""}</td>
-                  </tr>
+                  </FRow>
                 );
               })}
             </tbody>
           </table>
         </div>
       </section>
+      </ListScope>
 
       {can("attendance.edit") && (
         <div className="grid2">
@@ -155,7 +171,7 @@ export default async function TeamAttendance({ searchParams }: { searchParams: P
               <label className="lbl">Lý do<input className="inp" name="note" placeholder="VD: quên chấm, đi công tác" /></label>
               <div className="acts">
                 <button className="btn">Lưu</button>
-                <button className="btn ghost" name="delete" value="1" style={{ color: "var(--red)" }} formNoValidate>Xóa ngày này</button>
+                <ConfirmButton ask="Xóa giờ chấm công của nhân viên này trong ngày đã chọn?" className="btn ghost" name="delete" value="1" style={{ color: "var(--red)" }} formNoValidate>Xóa ngày này</ConfirmButton>
               </div>
             </form>
           </section>

@@ -61,6 +61,7 @@ export default function Board({
                 key={t.id}
                 t={t}
                 assignees={assigneesOf(t).map((id) => people[id]).filter(Boolean)}
+                giver={t.created_by && !assigneesOf(t).includes(t.created_by) ? people[t.created_by] : undefined}
                 project={t.project_id ? projects[t.project_id] : undefined}
                 selfMade={selfMade.includes(t.id)}
                 draggable

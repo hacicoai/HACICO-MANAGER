@@ -6,9 +6,10 @@ import SelfTag from "@/components/SelfTag";
 import { fmtDate, isLate } from "@/lib/format";
 import { assigneesOf, STATUSES, type Task } from "@/lib/types";
 
-type Key = "title" | "person" | "project" | "start" | "due" | "status" | "pct";
+type Key = "title" | "giver" | "person" | "project" | "start" | "due" | "status" | "pct";
 const COLS: { key: Key; label: string }[] = [
   { key: "title", label: "Tên công việc" },
+  { key: "giver", label: "Người giao" },
   { key: "person", label: "Người thực hiện" },
   { key: "project", label: "Dự án" },
   { key: "start", label: "Bắt đầu" },
@@ -20,12 +21,14 @@ const pctOf = (t: Task) => (t.status === "done" ? 100 : t.progress ?? 0);
 
 export default function TaskTable({ tasks, people, projects, selfMade, canPin, scores }: { tasks: Task[]; people: Record<string, string>; projects: Record<string, string>; selfMade: string[]; canPin?: boolean; scores?: Record<string, { score: number | null; note: string }> | null }) {
   const namesOf = (t: Task) => assigneesOf(t).map((id) => people[id]).filter(Boolean).join(", ");
+  const giverOf = (t: Task) => (t.created_by && people[t.created_by]) || "";
   const [sort, setSort] = useState<{ key: Key; dir: 1 | -1 } | null>(null);
   const rows = useMemo(() => {
     if (!sort) return tasks;
     const val = (t: Task): string | number | null => {
       switch (sort.key) {
         case "title": return t.title;
+        case "giver": return giverOf(t) || null;
         // Nhiều người phụ trách: sắp theo đúng chuỗi tên đang hiện (người đầu tiên trước)
         case "person": return namesOf(t) || null;
         case "project": return (t.project_id && projects[t.project_id]) || null;
@@ -97,6 +100,7 @@ export default function TaskTable({ tasks, people, projects, selfMade, canPin, s
                     {selfMade.includes(t.id) && <SelfTag />}
                   </span>
                 </td>
+                <td data-l="Người giao">{giverOf(t) || "—"}</td>
                 <td data-l="Thực hiện">{namesOf(t) || "—"}</td>
                 <td data-l="Dự án">{(t.project_id && projects[t.project_id]) || "—"}</td>
                 <td data-l="Bắt đầu">{t.start_date ? fmtDate(t.start_date) : "—"}</td>

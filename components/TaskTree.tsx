@@ -198,7 +198,7 @@ export default function TaskTree({ projectId, groups: groups0, tasks, canManage,
     const menu = edit?.mode === "menu" && edit.id === g.id;
     return [
       <tr key={g.id} className="tn grp" style={depthVar(depth)}>
-        <td colSpan={5} data-l="">
+        <td colSpan={6} data-l="">
           {edit?.mode === "rename" && edit.id === g.id ? (
             <NameForm initial={g.name} label="Lưu" busy={busy} onSave={(n) => rename(g.id, n)} onCancel={() => setEdit(null)} />
           ) : (
@@ -282,7 +282,7 @@ export default function TaskTree({ projectId, groups: groups0, tasks, canManage,
           <tbody>
             {childrenOf(groups, null).flatMap((g) => groupRows(g, 0))}
             {groups.length > 0 && loose.length > 0 && (
-              <tr className="tn loose"><td colSpan={5} data-l="">Chưa vào nhóm ({loose.length})</td></tr>
+              <tr className="tn loose"><td colSpan={6} data-l="">Chưa vào nhóm ({loose.length})</td></tr>
             )}
             {loose.map((t) => taskRow(t, 0))}
           </tbody>

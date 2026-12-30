@@ -1,5 +1,6 @@
 import Link from "next/link";
 import CheckInCard from "@/components/CheckInCard";
+import { NavSelect } from "@/components/NavPick";
 import AttTabs from "./AttTabs";
 import { getLookups, getMe } from "@/lib/data";
 import { getAttSettings, loadAttendance, monthParam } from "@/lib/attendance-data";
@@ -45,6 +46,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
         <div className="head" style={{ marginBottom: 8 }}>
           <h2 style={{ margin: 0 }}>Tháng {m}/{y}</h2>
           <div className="acts">
+            <NavSelect label="Chọn tháng" value={month} options={[...new Set([month, ...Array.from({ length: 24 }, (_, i) => shiftMonth(today.slice(0, 7), -i))])].sort().reverse().map((x) => ({ value: x, name: `Tháng ${x.slice(5)}/${x.slice(0, 4)}`, href: `/attendance?m=${x}` }))} />
             <Link className="btn ghost sm" href={`/attendance?m=${shiftMonth(month, -1)}`}>‹ Tháng trước</Link>
             {month < today.slice(0, 7) && <Link className="btn ghost sm" href={`/attendance?m=${shiftMonth(month, 1)}`}>Tháng sau ›</Link>}
           </div>

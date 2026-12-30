@@ -1,11 +1,13 @@
 import Link from "next/link";
 import SelfTag from "@/components/SelfTag";
 import { fmtShort, initials, isLate } from "@/lib/format";
+import { repeatLabel, repeatOf } from "@/lib/repeat";
 import { isClosed, PRIORITIES, type Task } from "@/lib/types";
 
 export default function TaskCard({
   t,
   assignees,
+  giver,
   project,
   selfMade,
   draggable,
@@ -13,6 +15,7 @@ export default function TaskCard({
 }: {
   t: Task;
   assignees: string[];
+  giver?: string; // người giao; để trống nếu người giao tự làm
   project?: string;
   selfMade?: boolean;
   draggable?: boolean;
@@ -26,7 +29,7 @@ export default function TaskCard({
         <span className={`tag pri-${t.priority}`}>{PRIORITIES.find((p) => p.key === t.priority)?.label}</span>
         {selfMade && <SelfTag />}
         {project && <span className="tag">{project}</span>}
-        {t.repeat_monthly && <span className="tag">Hằng tháng</span>}
+        {repeatOf(t) && <span className="tag">↻ {repeatLabel(repeatOf(t))}</span>}
       </div>
       <div className="meta" style={{ marginTop: 6 }}>
         {assignees.length ? (
@@ -40,6 +43,7 @@ export default function TaskCard({
         <span style={{ flex: 1 }} />
         {t.due_date && <span className={late ? "late" : ""}>{late ? "Trễ · " : ""}{fmtShort(t.due_date)}</span>}
       </div>
+      {giver && <div className="meta" style={{ marginTop: 4 }}>Người giao: {giver}</div>}
       {!isClosed(t) && t.progress > 0 && (
         <div className="prog">
           <i style={{ width: `${t.progress}%` }} />

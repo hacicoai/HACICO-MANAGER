@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { DataTable, ListScope } from "@/components/ListTools";
 import { getLookups, getMe } from "@/lib/data";
 import { flowReady } from "@/lib/flow-data";
 import { dayVN, todayVN } from "@/lib/format";
@@ -61,32 +62,31 @@ export default async function ScoresPage({ searchParams }: { searchParams: Promi
         <Link href={`/people/scores?p=${prevP}`} className="btn ghost sm">← {m ? "Tháng" : "Năm"} trước</Link>
         <Link href={`/people/scores?p=${nextP}`} className="btn ghost sm">{m ? "Tháng" : "Năm"} sau →</Link>
       </div>
+      <ListScope unit="nhân viên" placeholder="Tìm tên nhân viên…" depts={me.role === "admin" ? lk.departments : undefined} items={rows.map((r) => ({ id: r.u.id, q: r.u.full_name, dept: r.u.department_id }))}>
       <section className="panel" style={{ overflowX: "auto" }}>
         {rows.length ? (
-          <table className="stack">
-            <thead>
-              <tr>
-                <th>Nhân viên</th><th className="num">Tổng điểm</th><th className="num">Việc đã chấm</th><th className="num">Điểm trung bình</th>
-                <th className="num">Chưa chấm</th><th className="num">Không hoàn thành</th>
-                {!m && Array.from({ length: 12 }, (_, i) => <th key={i} className="num">T{i + 1}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.u.id}>
-                  <td data-l="Nhân viên">{r.u.full_name}{dept(r.u.department_id) && <div className="meta">{dept(r.u.department_id)}</div>}</td>
-                  <td data-l="Tổng điểm" className="num"><b>{num(r.total)}</b></td>
-                  <td data-l="Việc đã chấm" className="num">{r.n}</td>
-                  <td data-l="Điểm trung bình" className="num">{r.n ? num(r.total / r.n) : "—"}</td>
-                  <td data-l="Chưa chấm" className="num">{r.wait || "—"}</td>
-                  <td data-l="Không hoàn thành" className={`num ${r.failed ? "late" : ""}`}>{r.failed || "—"}</td>
-                  {r.months.map((v, i) => <td key={i} data-l={`Tháng ${i + 1}`} className="num">{v === null ? "—" : num(v)}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <DataTable
+            empty=""
+            start="Tổng điểm cao nhất trước"
+            cols={[
+              { label: "Nhân viên" }, { label: "Tổng điểm", num: true }, { label: "Việc đã chấm", num: true }, { label: "Điểm trung bình", num: true },
+              { label: "Chưa chấm", num: true }, { label: "Không hoàn thành", num: true },
+              ...(m ? [] : Array.from({ length: 12 }, (_, i) => ({ label: `T${i + 1}`, num: true }))),
+            ]}
+            rows={rows.map((r) => ({
+              id: r.u.id,
+              vals: [r.u.full_name, r.total, r.n, r.n ? r.total / r.n : null, r.wait, r.failed, ...r.months],
+              cls: [undefined, undefined, undefined, undefined, undefined, r.failed ? "late" : undefined],
+              cells: [
+                <span key="n">{r.u.full_name}{dept(r.u.department_id) && <span className="meta">{dept(r.u.department_id)}</span>}</span>,
+                <b key="t">{num(r.total)}</b>, r.n, r.n ? num(r.total / r.n) : "—", r.wait || "—", r.failed || "—",
+                ...r.months.map((v) => (v === null ? "—" : num(v))),
+              ],
+            }))}
+          />
         ) : <p className="empty">{me.role === "manager" && !me.department_id ? "Bạn chưa được xếp vào phòng ban nào." : "Chưa có nhân viên nào."}</p>}
       </section>
+      </ListScope>
       <p className="meta">
         Tính theo ngày việc được bấm Hoàn thành. Việc nhiều người cùng làm thì mỗi người đều được tính điểm đó. Việc Không hoàn thành đếm riêng, không cộng điểm. Chỉ Quản trị và trưởng phòng thấy trang này.
       </p>
