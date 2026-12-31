@@ -19,6 +19,13 @@ export const PERM_SECTIONS = [
     ],
   },
   {
+    title: "Khối lượng dự án",
+    perms: [
+      { key: "volume.manage", label: "Lập bảng khối lượng, giao người nhập", hint: "Trong các dự án mình xem được. Nhập và xóa được ở mọi tab con, tự kèm quyền xem đơn giá. Người được giao nhập thì không cần quyền này." },
+      { key: "volume.price", label: "Xem đơn giá, thành tiền hợp đồng", hint: "Không tích: vẫn xem được khối lượng của dự án mình xem được, nhưng không thấy tiền." },
+    ],
+  },
+  {
     title: "Thông báo",
     perms: [{ key: "notice.post", label: "Đăng thông báo", hint: "Gồm lập nhóm nhận thông báo." }],
   },
@@ -54,6 +61,7 @@ export const DEFAULT_PERMS: Record<Role, Perm[]> = {
 export function cleanPerms(list: string[]): Perm[] {
   const has = new Set(list);
   if (has.has("attendance.edit")) has.add("attendance.view");
+  if (has.has("volume.manage")) has.add("volume.price");
   return PERMS.map((p) => p.key).filter((k) => has.has(k));
 }
 

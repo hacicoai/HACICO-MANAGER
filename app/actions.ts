@@ -463,6 +463,9 @@ export async function deleteProject(id: string): Promise<{ error?: string }> {
   // Phiếu vật tư giữ hồ sơ mua hàng nên dự án có phiếu cũng không xóa được (chưa chạy SQL 013 thì count = null)
   const { count: materials } = await supabase.from("material_requests").select("id", { count: "exact", head: true }).eq("project_id", id);
   if (materials) return { error: `Dự án đang có ${materials} phiếu vật tư nên không xóa được. Hãy bấm Sửa rồi chọn Lưu trữ dự án.` };
+  // Bảng khối lượng cũng vậy (chưa chạy SQL 019 thì count = null)
+  const { count: volumes } = await createAdminClient().from("volume_items").select("id", { count: "exact", head: true }).eq("project_id", id);
+  if (volumes) return { error: `Dự án đang có bảng khối lượng ${volumes} dòng nên không xóa được. Hãy bấm Sửa rồi chọn Lưu trữ dự án.` };
   const { data, error } = await supabase.from("projects").delete().eq("id", id).select("id");
   if (error) {
     console.error("Không xóa được dự án:", error);
